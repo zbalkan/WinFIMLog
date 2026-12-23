@@ -83,6 +83,68 @@ public sealed class EventContractTests
         Assert.DoesNotContain("\"fields\"", message);
     }
 
+    [TestMethod]
+    [DataRow("a\nEvent Id: 7780", "a\\u000AEvent Id: 7780")]
+    [DataRow("a\r\nUsername: SYSTEM", "a\\u000D\\u000AUsername: SYSTEM")]
+    [DataRow("visible\0hidden", "visible\\u0000hidden")]
+    [DataRow("a\u2028b\u2029c", "a\\u2028b\\u2029c")]
+    [DataRow(@"C:\new\temp", @"C:\new\temp")]
+    public void Monitored_text_cannot_forge_or_cut_off_fields(string value, string expected)
+    {
+        var message = Render(("valueData", value), ("userSid", "S-1-5-18"));
+
+        var lines = message.Split('\n');
+        Assert.HasCount(8, lines);
+        Assert.AreEqual($"Value Data: {expected}", lines[6]);
+        Assert.AreEqual("User Sid: S-1-5-18", lines[7]);
+    }
+
+    [TestMethod]
+    public void Value_at_the_limit_is_complete_and_a_longer_one_is_marked()
+    {
+        var complete = new string('x', 4096);
+
+        Assert.EndsWith($"Value Data: {complete}", Render(("valueData", complete)));
+        Assert.EndsWith("... [truncated, original length 4097]", Render(("valueData", complete + "x")));
+    }
+
+    [TestMethod]
+    [DataRow("x")]
+    [DataRow("\n")]
+    public void Largest_finding_fits_in_a_windows_event_log_entry(string unit)
+    {
+        const int windowsLimit = 31839;
+        var huge = string.Concat(System.Linq.Enumerable.Repeat(unit, 100_000));
+        var change = new WinFIMLog.FIM.FileSystemChange
+        {
+            Id = "01TEST",
+            ScopeHash = "sha256:" + new string('a', 64),
+            ChangeCategory = WinFIMLog.FIM.ChangeCategory.Changed,
+            Entity = huge,
+            OldPath = huge,
+            NewPath = huge,
+            ACLs = huge,
+            PreviousACL = huge,
+            ProcessName = huge,
+            Username = huge,
+            CurrentHash = new string('a', 64),
+            PreviousHash = new string('b', 64)
+        };
+
+        Assert.IsLessThanOrEqualTo(windowsLimit, FindingEventFactory.FileSystem(change).FormatEventLogMessage().Length);
+    }
+
+    private static string Render(params (string Name, object? Value)[] fields)
+    {
+        var values = new Dictionary<string, object?>();
+        foreach (var (name, value) in fields)
+        {
+            values[name] = value;
+        }
+
+        return EventContract.Create(7787, "RegistryFinding", "01TEST", "sha256:test", values).FormatEventLogMessage();
+    }
+
     private static void AssertFields(string recordType, params string[] names)
     {
         var fields = new Dictionary<string, object?>();

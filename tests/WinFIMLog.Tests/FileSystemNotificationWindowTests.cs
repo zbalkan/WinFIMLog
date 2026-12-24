@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.FIM;
 
@@ -67,6 +68,7 @@ public sealed class FileSystemNotificationWindowTests
 
         Assert.HasCount(1, records);
         Assert.AreEqual(category, records[0].Category);
+        Assert.IsFalse(records[0].NeedsConfirmation);
     }
 
     [TestMethod]
@@ -76,7 +78,7 @@ public sealed class FileSystemNotificationWindowTests
             Notification(@"C:\file.txt", ChangeCategory.Changed),
             Notification(@"C:\file.txt", ChangeCategory.Deleted)]);
 
-        Assert.HasCount(2, records);
+        Assert.AreSequenceEqual([ChangeCategory.Changed, ChangeCategory.Deleted], records.Select(record => record.Category));
     }
 
     private static RawFileSystemNotification Notification(string path, ChangeCategory category) =>

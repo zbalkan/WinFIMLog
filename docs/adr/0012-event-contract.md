@@ -69,7 +69,8 @@ expires.
 ### Names
 
 Names are PascalCase. A Sysmon name is used only where the value has the same meaning:
-`TargetFilename`, `TargetObject`, `Details`, `Image`, `ProcessId` and `User`. Security audit evidence
+`TargetFilename`, `TargetObject`, `Details`, `Image`, `ProcessId` and `User`. Registry paths
+use the short root names, as Sysmon does: `HKLM`, `HKU`, `HKCU`, `HKCR` and `HKCC`. Security audit evidence
 keeps the names of the Windows Security event. A unit is a suffix, as in `CurrentSizeBytes` and
 `OldestItemAgeMs`, and the two sides of a change are `Previous…` and `Current…`.
 

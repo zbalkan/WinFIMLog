@@ -95,8 +95,8 @@ namespace WinFIMLog.Attribution
         /// Windows numbers events from 1 again after the log is cleared. The number alone would make
         /// new evidence look like a duplicate, and the outbox would drop it.
         /// </remarks>
-        internal static string EvidenceId(DateTime? created, long? recordId) => created is { } time && recordId is { } number
-            ? string.Create(CultureInfo.InvariantCulture, $"security-{time.ToUniversalTime().Ticks}-{number}")
+        internal static string EvidenceId(DateTime? created, long? recordId) => recordId is { } number
+            ? string.Create(CultureInfo.InvariantCulture, $"security-{created?.ToUniversalTime().Ticks ?? 0}-{number}")
             : Guid.NewGuid().ToString("N");
 
         private void OnRecord(object? sender, EventRecordWrittenEventArgs args)

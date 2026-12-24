@@ -54,27 +54,24 @@ try {
     Assert ($hostile.Details.StartsWith('x\u000AUsername: SYSTEM') -and $hostile.Details.EndsWith(']')) 'line break is escaped and oversized data is marked as truncated'
     Assert ($hostile.ProcessId -match '^\d+$') 'fields after hostile data keep their position'
 
-    # The service truncates each value to 4096 characters. No template has more than six fields that
-    # can reach it. Windows drops an event that is too large without telling the writer.
-    $largest = "WinFIMLogLargest-$([Guid]::NewGuid().ToString('N'))"
-    $writer = Join-Path $env:RUNNER_TEMP 'write-largest-event.ps1'
-    Set-Content $writer @"
-`$long = 'x' * 4096
-`$values = @('time', '$largest', ('s' * 71), 'RenamedOrMoved', `$long, `$long, 'File', ('h' * 64), ('h' * 64), '1', '1', `$long, `$long) +
-    @('m' * 32) * 8 + @('1', ('p' * 255), `$long, ('S' * 184), `$long)
-New-WinEvent -ProviderName $provider -Id 7777 -Version 1 -Payload `$values
-"@
-    # The channel accepts writes only from the service and SYSTEM, so the task runs as SYSTEM.
-    $action = New-ScheduledTaskAction -Execute (Get-Process -Id $PID).Path -Argument "-NoProfile -File `"$writer`""
-    Register-ScheduledTask $largest -Action $action -User SYSTEM -RunLevel Highest | Out-Null
+    # Windows drops an event that is too large without telling the writer, and the outbox would then
+    # retry it forever. The service cuts each value at MaximumValueLength. No template has more than
+    # six fields that can reach it.
+    $largest = "WinFIMLogLargest$([Guid]::NewGuid().ToString('N'))"
+    $result = Join-Path $env:RUNNER_TEMP "$largest.txt"
+    $arguments = "-NoProfile -Command `"& '$(Join-Path $PSScriptRoot 'write-large-events.ps1')' -RecordId $largest -ValueLength 4096 -ResultPath '$result'`""
+    # The default task priority is so low that the service's baseline scan can starve the task.
+    $action = New-ScheduledTaskAction -Execute (Get-Process -Id $PID).Path -Argument $arguments
+    Register-ScheduledTask $largest -Action $action -User SYSTEM -RunLevel Highest `
+        -Settings (New-ScheduledTaskSettingsSet -Priority 4) | Out-Null
     try {
         Start-ScheduledTask $largest
         $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
         do {
             Start-Sleep -Seconds 1
-            $record = Get-WinEvent -LogName $channel -FilterXPath "*[EventData[Data[@Name='RecordId']='$largest']]" -ErrorAction SilentlyContinue
+            $record = Get-WinEvent -LogName $channel -FilterXPath "*[EventData[Data[@Name='RecordId']='$largest-4096']]" -ErrorAction SilentlyContinue
         } until ($record -or (Get-Date) -ge $deadline)
-        Write-Host "Writer result: $((Get-ScheduledTaskInfo $largest).LastTaskResult)"
+        Get-Content $result | Out-Host
     }
     finally { Unregister-ScheduledTask $largest -Confirm:$false }
     Assert ([bool]$record) 'the largest possible event is stored'

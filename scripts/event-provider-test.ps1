@@ -36,7 +36,7 @@ function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { thr
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
 $createdRun = $false
-$marker = $null
+$marker = $byThis = $byChild = $null
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -65,6 +65,24 @@ try {
     $hostile = Get-WinFIMLogFields (Wait-RegistryEvent $names[1])
     Assert ($hostile.Details.StartsWith('x\u000AUsername: SYSTEM') -and $hostile.Details.EndsWith(']')) 'line break is escaped and oversized data is marked as truncated'
     Assert ($hostile.ProcessId -match '^\d+$') 'fields after hostile data keep their position'
+
+    # A file change must name who made it: a running program completely, and a program that has
+    # already ended at least by name.
+    $byThis = Join-Path $env:SystemRoot "System32\winfimlog-by-this-$([Guid]::NewGuid().ToString('N')).txt"
+    $byChild = Join-Path $env:SystemRoot "System32\winfimlog-by-child-$([Guid]::NewGuid().ToString('N')).txt"
+    [IO.File]::WriteAllText($byThis, 'this process')
+    & cmd.exe /c "echo child> $byChild"
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $self = Get-Process -Id $PID
+    $written = (Wait-FileEvent $byThis 7776).Fields
+    $child = (Wait-FileEvent $byChild 7776).Fields
+    foreach ($f in $written, $child) {
+        Write-Host ("Attribution: " + (('AttributionStatus', 'AttributionMethod', 'AttributionConfidence', 'AttributionMissingReason', 'ProcessId', 'ProcessName', 'Image', 'UserSid', 'User' | ForEach-Object { "$_=$($f[$_])" }) -join '; '))
+    }
+    Assert ($written.AttributionStatus -eq 'Attributed' -and $written.ProcessId -eq $PID) 'a file change is attributed to its process'
+    Assert ($written.ProcessName -eq $self.Name -and $written.Image -eq $self.Path) 'a file change names the program and its path'
+    Assert ($written.UserSid -eq $me.User.Value -and $written.User -eq $me.Name) 'a file change names the user'
+    Assert ($child.ProcessName -eq 'cmd') 'a file change by a program that has ended names the program'
 
     # Windows can send attribute and size notifications when a program first opens a compressed system
     # file. Nothing has changed then, so nothing may be reported. The marker is written after the
@@ -154,6 +172,7 @@ finally {
     foreach ($name in $names) { Remove-ItemProperty $run $name -ErrorAction SilentlyContinue }
     # Another program may have used the key in the meantime.
     $key = Get-Item $run -ErrorAction SilentlyContinue
+    $byThis, $byChild | Where-Object { $_ } | Remove-Item -Force -ErrorAction SilentlyContinue
     if ($marker) { Remove-Item $marker -Force -ErrorAction SilentlyContinue }
     if ($createdRun -and $key -and -not $key.ValueCount -and -not $key.SubKeyCount) { Remove-Item $run -ErrorAction SilentlyContinue }
 }

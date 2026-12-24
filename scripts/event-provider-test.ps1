@@ -71,6 +71,8 @@ try {
     $byThis = Join-Path $env:SystemRoot "System32\winfimlog-by-this-$([Guid]::NewGuid().ToString('N')).txt"
     $byChild = Join-Path $env:SystemRoot "System32\winfimlog-by-child-$([Guid]::NewGuid().ToString('N')).txt"
     [IO.File]::WriteAllText($byThis, 'this process')
+    # Reading the file right after must not blame the reader.
+    & cmd.exe /c "type $byThis" | Out-Null
     & cmd.exe /c "echo child> $byChild"
     $me = [Security.Principal.WindowsIdentity]::GetCurrent()
     $self = Get-Process -Id $PID
@@ -125,7 +127,7 @@ try {
     finally { Unregister-ScheduledTask $largest -Confirm:$false }
     Assert ([bool]$record) 'the largest possible event is stored'
     $stored = Get-WinFIMLogFields $record
-    Assert ($stored.Count -eq 26 -and $stored.TargetFilename.Length -eq 4096 -and $stored.User.Length -eq 4096) 'the largest event is complete'
+    Assert ($stored.Count -eq 25 -and $stored.TargetFilename.Length -eq 4096 -and $stored.User.Length -eq 4096) 'the largest event is complete'
 
     # Events are evidence, so ordinary users must not be able to write them. Administrators can:
     # Windows does not enforce the channel permission against them.

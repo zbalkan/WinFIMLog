@@ -56,9 +56,6 @@ namespace WinFIMLog.FIM
 
         public string? ProcessName { get; set; }
 
-        /// <summary>Kernel process sequence number; unlike PID, this identifies an instance.</summary>
-        public ulong? ProcessSequenceNumber { get; set; }
-
         /// <summary>Canonical identity of the effective monitoring scope.</summary>
         public string ScopeHash { get; set; } = string.Empty;
 

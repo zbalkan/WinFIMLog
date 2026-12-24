@@ -36,7 +36,6 @@ namespace WinFIMLog.Events
                     ["AttributionConfidence"] = change.AttributionConfidence,
                     ["AttributionSourceTimestamp"] = change.AttributionSourceTimestamp,
                     ["AttributionMissingReason"] = change.AttributionMissingReason,
-                    ["ProcessSequenceNumber"] = change.ProcessSequenceNumber,
                     ["ProcessId"] = change.ProcessID,
                     ["ProcessName"] = change.ProcessName,
                     ["Image"] = change.Image,

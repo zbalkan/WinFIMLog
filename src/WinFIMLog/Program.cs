@@ -68,7 +68,10 @@ namespace WinFIMLog
                     _ = services.AddSingleton<SnapshotHealthState>();
                     _ = services.AddSingleton<IHealthReporter, HealthReporter>();
                     _ = services.AddSingleton<WindowsEventLogSink>();
-                    _ = services.AddSingleton<IEventRecordWriter>(provider => provider.GetRequiredService<WindowsEventLogSink>());
+                    _ = services.AddSingleton<IEventProviderChannel, WindowsEventProviderChannel>();
+                    _ = services.AddSingleton<IEventRecordWriter>(provider => new EventRecordRouter(
+                        new EventProviderSink(provider.GetRequiredService<IEventProviderChannel>(), TimeSpan.FromSeconds(10)),
+                        provider.GetRequiredService<WindowsEventLogSink>()));
                     _ = services.AddSingleton<EventOutboxRepository>();
                     _ = services.AddSingleton<DurableEventOutboxSink>();
                     _ = services.AddSingleton<ILocalEventSink>(provider => provider.GetRequiredService<DurableEventOutboxSink>());

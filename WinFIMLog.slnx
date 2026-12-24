@@ -7,6 +7,7 @@
     <File Path=".editorconfig" />
   </Folder>
   <Project Path="src/NtfsReader/src/NtfsReader/NtfsReader.csproj" />
+  <Project Path="src/WinFIMLog.EventProvider/WinFIMLog.EventProvider.csproj" />
   <Project Path="src/WinFIMLog/WinFIMLog.csproj" />
   <Project Path="tests/WinFIMLog.Tests/WinFIMLog.Tests.csproj" />
 </Solution>

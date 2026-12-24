@@ -45,9 +45,13 @@
     <ItemGroup>
         <Content Include="..\..\scripts\install-event-channels.ps1" Link="install-event-channels.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
         <Content Include="..\..\scripts\uninstall-event-channels.ps1" Link="uninstall-event-channels.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <Content Include="..\WinFIMLog.EventProvider\WinFIMLog.man" Link="WinFIMLog.man" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <!-- Windows opens this library itself, so it must stay a separate file. -->
+        <Content Include="..\WinFIMLog.EventProvider\bin\$(Configuration)\WinFIMLog.EventProvider.dll" Link="WinFIMLog.EventProvider.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     </ItemGroup>
 
     <ItemGroup>
       <ProjectReference Include="..\NtfsReader\src\NtfsReader\NtfsReader.csproj" />
+      <ProjectReference Include="..\WinFIMLog.EventProvider\WinFIMLog.EventProvider.csproj" ReferenceOutputAssembly="false" />
     </ItemGroup>
 </Project>

@@ -1,4 +1,6 @@
 ﻿using System;
+using Microsoft.Win32.SafeHandles;
+using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Security;
 
@@ -45,5 +47,45 @@ namespace WinFIMLog.Utils
             // included in the KEY_NAME_INFORMATION structure definition. The storage for the
             // remaining elements in the array immediately follows this element.
         }
+
+        /// <summary>Returns the full path of the process executable, or null when it is not available.</summary>
+        internal static unsafe string? GetProcessImagePath(int processId)
+        {
+            const uint queryLimitedInformation = 0x1000;
+            const int maximumPathLength = 32768;
+
+            using var process = OpenProcess(queryLimitedInformation, false, processId);
+            if (process.IsInvalid)
+            {
+                return null;
+            }
+
+            var length = (uint)maximumPathLength;
+            var path = ArrayPool<char>.Shared.Rent(maximumPathLength);
+            try
+            {
+                fixed (char* buffer = path)
+                {
+                    return QueryFullProcessImageName(process, 0, buffer, ref length)
+                        ? new string(path, 0, (int)length)
+                        : null;
+                }
+            }
+            finally
+            {
+                ArrayPool<char>.Shared.Return(path);
+            }
+        }
+
+        [LibraryImport("kernel32", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        private static partial SafeProcessHandle OpenProcess(uint desiredAccess,
+            [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
+
+        [LibraryImport("kernel32", EntryPoint = "QueryFullProcessImageNameW", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static unsafe partial bool QueryFullProcessImageName(SafeProcessHandle process, uint flags,
+            char* path, ref uint length);
     }
 }

@@ -57,32 +57,54 @@ namespace WinFIMLog.Events
             return EventContract.Create(eventId, "RegistryFinding", change.Id, change.ScopeHash,
                 new Dictionary<string, object?>
                 {
-                    ["category"] = change.ChangeCategory.ToString(),
-                    ["operation"] = change.ChangeCategory switch
+                    ["Operation"] = change.ChangeCategory switch
                     {
                         ChangeCategory.Created => "Created",
                         ChangeCategory.Changed => "Modified",
                         ChangeCategory.Deleted => "Deleted",
                         _ => "Other"
                     },
-                    ["key"] = change.Entity,
-                    ["hive"] = change.Hive,
-                    ["valueName"] = change.ValueName,
-                    ["valueData"] = change.ValueData,
-                    ["evidenceStatus"] = change.EvidenceStatus,
-                    ["evidenceMissingReason"] = change.EvidenceMissingReason,
-                    ["currentAcl"] = change.ACLs,
-                    ["previousAcl"] = change.PreviousACL,
-                    ["attributionStatus"] = change.AttributionStatus.ToString(),
-                    ["attributionMethod"] = change.AttributionMethod,
-                    ["attributionConfidence"] = change.AttributionConfidence,
-                    ["attributionSourceTimestamp"] = change.AttributionSourceTimestamp,
-                    ["attributionMissingReason"] = change.AttributionMissingReason,
-                    ["processId"] = change.ProcessID,
-                    ["processName"] = change.ProcessName,
-                    ["userSid"] = change.UserSID,
-                    ["username"] = change.Username
+                    ["TargetObject"] = AbbreviateRoot(change.Entity),
+                    ["Hive"] = change.Hive,
+                    ["ValueName"] = change.ValueName,
+                    ["Details"] = change.ValueData,
+                    ["EvidenceStatus"] = change.EvidenceStatus,
+                    ["EvidenceMissingReason"] = change.EvidenceMissingReason,
+                    ["CurrentAcl"] = change.ACLs,
+                    ["PreviousAcl"] = change.PreviousACL,
+                    ["AttributionStatus"] = change.AttributionStatus.ToString(),
+                    ["AttributionMethod"] = change.AttributionMethod,
+                    ["AttributionConfidence"] = change.AttributionConfidence,
+                    ["AttributionSourceTimestamp"] = change.AttributionSourceTimestamp,
+                    ["AttributionMissingReason"] = change.AttributionMissingReason,
+                    ["ProcessId"] = change.ProcessID,
+                    ["Image"] = change.Image,
+                    ["UserSid"] = change.UserSID,
+                    ["User"] = change.Username
                 });
+        }
+
+        // Sysmon and the rules written for it use the short root key names.
+        private static string AbbreviateRoot(string key)
+        {
+            ReadOnlySpan<(string Name, string Short)> roots =
+            [
+                ("HKEY_LOCAL_MACHINE", "HKLM"),
+                ("HKEY_USERS", "HKU"),
+                ("HKEY_CURRENT_USER", "HKCU"),
+                ("HKEY_CLASSES_ROOT", "HKCR"),
+                ("HKEY_CURRENT_CONFIG", "HKCC")
+            ];
+            foreach (var (name, shortName) in roots)
+            {
+                if (key.StartsWith(name, StringComparison.OrdinalIgnoreCase) &&
+                    (key.Length == name.Length || key[name.Length] == '\\'))
+                {
+                    return string.Concat(shortName, key.AsSpan(name.Length));
+                }
+            }
+
+            return key;
         }
 
         private static string FileSystemOperation(FileSystemChange change) =>

@@ -11,13 +11,13 @@ $ErrorActionPreference = 'Stop'
     }
 }
 
-if ((& wevtutil.exe ep) -contains 'WinFIMLog-Monitor') {
+if ((& wevtutil.exe ep) -contains 'DeltaZulu-WinFIMLog-Monitor') {
     & wevtutil.exe um (Join-Path $PSScriptRoot 'WinFIMLog.man')
     if ($LASTEXITCODE) { throw "Could not unregister the event provider: $LASTEXITCODE" }
 }
 # Unregistering keeps the channel's file. The Event Log service may hold it open, which must not
 # stop the uninstall.
-$file = Join-Path $env:SystemRoot 'System32\winevt\Logs\WinFIMLog%4Operational.evtx'
+$file = Join-Path $env:SystemRoot 'System32\winevt\Logs\DeltaZulu-WinFIMLog-Monitor%4Operational.evtx'
 for ($attempt = 1; $attempt -le 20 -and (Test-Path -LiteralPath $file); $attempt++) {
     try { Remove-Item -LiteralPath $file -Force }
     catch { Start-Sleep -Milliseconds 500 }

@@ -13,15 +13,15 @@ namespace WinFIMLog.Events
         /// <summary>Position of the record ID, which every template keeps so delivery can be confirmed.</summary>
         internal const int RecordIdIndex = 1;
 
-        internal const string RecordIdField = "recordId";
+        internal const string RecordIdField = "RecordId";
 
         private static readonly string[] RegistryFinding =
         [
-            "occurredAt", RecordIdField, "scopeHash", "category", "operation", "key", "hive",
-            "valueName", "valueData", "evidenceStatus", "evidenceMissingReason", "currentAcl",
-            "previousAcl", "attributionStatus", "attributionMethod", "attributionConfidence",
-            "attributionSourceTimestamp", "attributionMissingReason", "processId", "processName",
-            "userSid", "username"
+            "OccurredAt", RecordIdField, "ScopeHash", "Operation", "TargetObject", "Hive", "ValueName",
+            "Details", "EvidenceStatus", "EvidenceMissingReason", "CurrentAcl", "PreviousAcl",
+            "AttributionStatus", "AttributionMethod", "AttributionConfidence",
+            "AttributionSourceTimestamp", "AttributionMissingReason", "ProcessId", "Image", "UserSid",
+            "User"
         ];
 
         internal static bool TryGetFields(string recordType, out IReadOnlyList<string> fields)
@@ -43,9 +43,9 @@ namespace WinFIMLog.Events
             {
                 values[index] = EventLogMessageFormatter.FormatValue(fields[index] switch
                 {
-                    "occurredAt" => record.OccurredAt,
+                    "OccurredAt" => record.OccurredAt,
                     RecordIdField => record.RecordId,
-                    "scopeHash" => record.ScopeHash,
+                    "ScopeHash" => record.ScopeHash,
                     var name => record.Fields.GetValueOrDefault(name)
                 });
             }

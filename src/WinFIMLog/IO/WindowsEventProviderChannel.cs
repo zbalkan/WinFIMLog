@@ -12,8 +12,8 @@ namespace WinFIMLog.IO
     /// <summary>Calls the ETW provider and Event Log reader for the channel defined in WinFIMLog.man.</summary>
     internal sealed unsafe partial class WindowsEventProviderChannel : IEventProviderChannel, IDisposable
     {
-        internal const string ChannelName = "WinFIMLog/Operational";
-        internal const string ProviderName = "WinFIMLog-Monitor";
+        internal const string ChannelName = "DeltaZulu-WinFIMLog-Monitor/Operational";
+        internal const string ProviderName = "DeltaZulu-WinFIMLog-Monitor";
 
         // Assigned by the manifest: channel value 16, and the keyword mc.exe gives the first channel.
         private const byte ChannelValue = 16;

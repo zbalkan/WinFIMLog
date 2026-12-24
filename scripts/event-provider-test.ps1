@@ -36,7 +36,7 @@ function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { thr
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
 $createdRun = $false
-$marker = $byThis = $byChild = $null
+$marker = $byThis = $byChild = $series = $null
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -86,6 +86,20 @@ try {
     Assert ($written.ProcessName -eq $self.Name -and $written.Image -eq $self.Path) 'a file change names the program and its path'
     Assert ($written.UserSid -eq $me.User.Value -and $written.User -eq $me.Name) 'a file change names the user'
     Assert ($child.ProcessName -eq 'cmd') 'a file change by a program that has ended names the program'
+
+    # Windows hands over file events with a varying delay. One missed event in a few runs would go
+    # unnoticed, so many changes must all be attributed.
+    $series = "winfimlog-series-$([Guid]::NewGuid().ToString('N'))"
+    $seriesAt = Get-Date
+    foreach ($number in 1..40) {
+        [IO.File]::WriteAllText((Join-Path $env:SystemRoot "System32\$series-$number.txt"), 'series')
+        Start-Sleep -Milliseconds (Get-Random -Minimum 20 -Maximum 400)
+    }
+    [void](Wait-FileEvent (Join-Path $env:SystemRoot "System32\$series-40.txt") 7776 $seriesAt)
+    $events = @(Get-WinFIMLogEvent -StartTime $seriesAt -Id 7776 | Where-Object { $_.Fields.TargetFilename -like "*$series*" })
+    $attributed = @($events | Where-Object { $_.Fields.ProcessId -eq $PID -and $_.Fields.ProcessName -eq $self.Name -and $_.Fields.User -eq $me.Name })
+    Write-Host "Attributed: $($attributed.Count) of $($events.Count) events for 40 files"
+    Assert ($events.Count -eq 40 -and $attributed.Count -eq 40) 'every file change in a series is attributed'
 
     # Windows can send attribute and size notifications when a program first opens a compressed system
     # file. Nothing has changed then, so nothing may be reported. The marker is written after the
@@ -176,6 +190,7 @@ finally {
     # Another program may have used the key in the meantime.
     $key = Get-Item $run -ErrorAction SilentlyContinue
     $byThis, $byChild | Where-Object { $_ } | Remove-Item -Force -ErrorAction SilentlyContinue
+    if ($series) { Remove-Item (Join-Path $env:SystemRoot "System32\$series-*.txt") -Force -ErrorAction SilentlyContinue }
     if ($marker) { Remove-Item $marker -Force -ErrorAction SilentlyContinue }
     if ($createdRun -and $key -and -not $key.ValueCount -and -not $key.SubKeyCount) { Remove-Item $run -ErrorAction SilentlyContinue }
 }

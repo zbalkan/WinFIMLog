@@ -123,5 +123,7 @@ try { New-WinEvent -ProviderName $provider -Id 7780 -Version 1 -Payload 'time', 
 finally {
     & wevtutil.exe sl $channel /e:true
     foreach ($name in $names) { Remove-ItemProperty $run $name -ErrorAction SilentlyContinue }
-    if ($createdRun) { Remove-Item $run }
+    # Another program may have used the key in the meantime.
+    $key = Get-Item $run -ErrorAction SilentlyContinue
+    if ($createdRun -and $key -and -not $key.ValueCount -and -not $key.SubKeyCount) { Remove-Item $run -ErrorAction SilentlyContinue }
 }

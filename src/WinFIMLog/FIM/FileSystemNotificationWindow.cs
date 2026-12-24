@@ -32,6 +32,11 @@ namespace WinFIMLog.FIM
                         (output[existing].Category is ChangeCategory.Created or ChangeCategory.Changed ||
                          output[existing].OldPath is not null))
                     {
+                        if (output[existing].NeedsConfirmation && !notification.NeedsConfirmation)
+                        {
+                            output[existing] = notification;
+                        }
+
                         // Enrichment runs after the window and observes the final hash and ACL.
                         continue;
                     }

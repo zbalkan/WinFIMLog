@@ -23,6 +23,10 @@ best-effort attribution. The following limitations remain explicit.
 * Cursorless filesystem capture proves consecutive agreement, not a transactional
   point-in-time volume image. A scope that continues changing is rejected and
   retried rather than published as complete.
+* Windows can send attribute and size notifications when an unchanged system file is first opened.
+  WinFIMLog reports them only if the NTFS change time is recent. A program that sets this time back
+  through a low-level call can hide an attribute change from live monitoring. Content, permission,
+  rename and delete events do not depend on it.
 * The filesystem scan asks Windows for background mode, so that it gives way to other programs. It
   then takes longer. If Windows refuses, the scan runs at normal priority. On a host with many monitored files, the first baseline can take hours.
 * Path is the current entity identity. Rename and delete/recreate continuity is

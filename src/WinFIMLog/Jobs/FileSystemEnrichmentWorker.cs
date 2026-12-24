@@ -65,6 +65,12 @@ namespace WinFIMLog.Jobs
                 var succeeded = true;
                 foreach (var raw in FileSystemNotificationWindow.Normalize(pending))
                 {
+                    if (raw.NeedsConfirmation &&
+                        !FileChangeTime.Confirms(FileChangeTime.TryGet(raw.FullPath), raw.CapturedAt))
+                    {
+                        continue;
+                    }
+
                     try { await EnrichAsync(raw, CancellationToken.None); }
                     catch (Exception exception)
                     {

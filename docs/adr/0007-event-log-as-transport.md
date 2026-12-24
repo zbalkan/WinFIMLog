@@ -37,7 +37,9 @@ Deployment needs `WinFIMLog.EventProvider.dll` and `WinFIMLog.man` next to the e
 reads the names and message texts from the DLL. `scripts/install-event-channels.ps1` registers the
 provider after service creation and before start. `scripts/uninstall-event-channels.ps1` removes it.
 
-Service messages do not pass the outbox, because the outbox logs its own failures. While the
+Service messages do not pass the outbox, because the outbox logs its own failures. They are therefore
+best effort: Windows can drop one without telling the service. Findings, coverage gaps and health
+records always pass the outbox. While the
 channel is unavailable, at most one warning or error per minute goes to the Application log with
 the source `.NET Runtime`.
 

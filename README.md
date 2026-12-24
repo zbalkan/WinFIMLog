@@ -212,6 +212,8 @@ For ease of use, an ADMX file is created. So, the monitored paths, excluded path
 
 All events are in `Applications and Services Logs > DeltaZulu-WinFIMLog-Monitor > Operational` and have named fields. See the [event contract](docs/adr/0012-event-contract.md) for the fields and [SIEM integration](docs/adr/0017-siem-integration.md) for collection.
 
+If that channel cannot be written, WinFIMLog reports the problem in the `Application` log with the source `.NET Runtime`, at most once per minute. Findings stay in the outbox until the channel works again.
+
 Event logs IDs are taken from [WINFIM.NET](https://github.com/redblueteam/WinFIM.NET). Thanks [redblueteam](https://github.com/redblueteam) for inspiration.
 
 | Event ID | Description |

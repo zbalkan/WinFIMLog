@@ -9,7 +9,7 @@ Kernel registry ETW reports a loaded user hive as `HKEY_USERS\<SID>`, while admi
 
 ## Decision
 
-`HKEY_CURRENT_USER` means the corresponding path in **every loaded user SID hive**. WinFIMLog normalises an ETW name of `HKEY_USERS\<SID>\<path>` to `HKEY_CURRENT_USER\<path>` for matching only. A SID component must begin `S-1-`; `.DEFAULT` and other non-SID hives are not implied. The event retains its original `HKEY_USERS\<SID>` entity.
+`HKEY_CURRENT_USER` means the corresponding path in **every loaded user SID hive**. WinFIMLog normalises an ETW name of `HKEY_USERS\<SID>\<path>` to `HKEY_CURRENT_USER\<path>` for matching only. A SID component must begin `S-1-`; `.DEFAULT` and other non-SID hives are not implied. The event keeps the user SID and shortens only the root name, as in `HKU\<SID>\<path>`.
 
 An explicitly configured `HKEY_USERS` path remains literal. It selects only that path or SID and is not rewritten. Exclusions use the same rules and take precedence over inclusions.
 

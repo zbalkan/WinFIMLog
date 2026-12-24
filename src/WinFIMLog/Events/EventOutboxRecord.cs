@@ -5,11 +5,6 @@ namespace WinFIMLog.Events
 {
     public sealed class EventOutboxRecord
     {
-        // LiteDB materialises records through reflection. Keep this constructor explicit so
-        // native-AOT publishing can preserve it for the mapper (see LiteDbContext).
-        public EventOutboxRecord()
-        { }
-
         public DateTimeOffset CreatedAt { get; set; }
         public DateTimeOffset? DeliveredAt { get; set; }
         public int DeliveryAttempts { get; set; }

@@ -1,6 +1,6 @@
 #Requires -RunAsAdministrator
 $ErrorActionPreference = 'Stop'
-# Remove the classic logs of versions before 1.0, which did not have an event provider.
+# Remove the classic logs of versions before 0.2.0, which did not have an event provider.
 'WinFIMLog','WinFIM-Diagnostic','WinFIM-Baseline','WinFIM-Operational',
 'WinFIMLog-Diagnostic','WinFIMLog-Baseline','WinFIMLog-Operational' | ForEach-Object {
     if ([Diagnostics.EventLog]::Exists($_)) {

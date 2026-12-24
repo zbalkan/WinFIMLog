@@ -38,6 +38,8 @@ try {
     Assert ($configuration -match 'enabled: true') 'channel is enabled'
     Assert ($configuration.Contains("(A;;0x2;;;$serviceSid)")) 'channel grants write access to the service SID'
 
+    if (-not (Test-Path $run)) { New-Item $run | Out-Null }
+
     # Repeat the change until monitoring has started.
     $attempt = 0
     $plain = Wait-RegistryEvent $names[0] { Set-ItemProperty $run $names[0] "`"C:\up.exe`" --silent $((++$script:attempt))" }

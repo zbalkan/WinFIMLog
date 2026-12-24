@@ -90,11 +90,12 @@ namespace WinFIMLog.Snapshots
             while (pending.Count > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                CaptureNode(pending.Pop(), output, pending);
+                CaptureNode(pending.Pop(), output, pending, cancellationToken);
             }
         }
 
-        private void CaptureNode(string path, List<BaselineMember> output, Stack<string> pending)
+        private void CaptureNode(string path, List<BaselineMember> output, Stack<string> pending,
+            CancellationToken cancellationToken)
         {
             // Excluded directories prune their entire subtree; capture and notification
             // admission therefore use exactly the same effective-scope predicate.
@@ -139,6 +140,7 @@ namespace WinFIMLog.Snapshots
                 // significant. Stream names to avoid a potentially large per-directory array.
                 foreach (var child in enumerateChildren(path))
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     pending.Push(child);
                 }
             }

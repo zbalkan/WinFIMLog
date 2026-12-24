@@ -25,3 +25,4 @@ for ($attempt = 1; $attempt -le 20 -and (Test-Path -LiteralPath $file); $attempt
     try { Remove-Item -LiteralPath $file -Force }
     catch { Start-Sleep -Milliseconds 500 }
 }
+if (Test-Path -LiteralPath $file) { Write-Warning "Windows still uses $file. Delete it after a restart." }

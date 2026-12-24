@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.ServiceProcess;
+using System.Text.RegularExpressions;
 using WinFIMLog.Integrity;
 
 namespace WinFIMLog
@@ -147,6 +147,9 @@ namespace WinFIMLog
             {
                 throw new InvalidOperationException($"Event channel configuration failed with exit code {result.ExitCode}.{Environment.NewLine}{result.Output}");
             }
+
+            // Shows warnings, such as a log file that could not be deleted.
+            Console.Write(result.Output);
         }
 
         private static ProcessResult RunProcess(string fileName, params string[] arguments)
@@ -182,16 +185,48 @@ namespace WinFIMLog
             return result.ExitCode == 0;
         }
 
-        /// <summary>Stops the service and waits until its process no longer uses its files and log.</summary>
+        /// <summary>Stops the service and waits until its process has ended.</summary>
         /// <remarks>
-        /// sc.exe returns as soon as the stop is pending. Continuing then would copy over a running
-        /// executable during an upgrade, or remove the Event Log while events are still draining.
+        /// sc.exe returns as soon as the stop is pending, and Windows can report the service as stopped
+        /// while its process still ends. Until then the process uses the files that an upgrade replaces.
         /// </remarks>
         private static void StopService()
         {
+            using var process = FindServiceProcess();
             RunSc("stop", ServiceName);
-            using var service = new ServiceController(ServiceName);
-            service.WaitForStatus(ServiceControllerStatus.Stopped, StopTimeout);
+            if (process is not null && !process.WaitForExit(StopTimeout))
+            {
+                throw new TimeoutException($"The {ServiceName} process {process.Id} did not end within {StopTimeout.TotalSeconds} seconds.");
+            }
+        }
+
+        /// <summary>Returns the running service process, or null when the service is stopped or missing.</summary>
+        private static Process? FindServiceProcess()
+        {
+            var result = RunProcess("sc.exe", "queryex", ServiceName);
+            if (ParseProcessId(result.Output) is not { } processId)
+            {
+                return null;
+            }
+
+            try
+            {
+                var process = Process.GetProcessById(processId);
+                // Opening the handle now keeps the ID from being reused before the wait.
+                _ = process.SafeHandle;
+                return process;
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Reads the process ID from the output of sc.exe queryex. A stopped service has ID 0.</summary>
+        internal static int? ParseProcessId(string queryOutput)
+        {
+            var match = Regex.Match(queryOutput, @"^\s*PID\s*:\s*(\d+)\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+            return match.Success && int.TryParse(match.Groups[1].Value, out var processId) && processId != 0 ? processId : null;
         }
 
         private static void Uninstall(string[] args)

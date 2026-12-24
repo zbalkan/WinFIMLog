@@ -56,6 +56,29 @@ public sealed class FileSystemNotificationWindowTests
         Assert.IsFalse(records[0].NeedsConfirmation);
     }
 
+    [TestMethod]
+    [DataRow(ChangeCategory.Created)]
+    [DataRow(ChangeCategory.Deleted)]
+    public void Early_metadata_notification_does_not_add_a_second_finding(ChangeCategory category)
+    {
+        var records = FileSystemNotificationWindow.Normalize([
+            Notification(@"C:\file.txt", ChangeCategory.Changed) with { NeedsConfirmation = true },
+            Notification(@"C:\file.txt", category)]);
+
+        Assert.HasCount(1, records);
+        Assert.AreEqual(category, records[0].Category);
+    }
+
+    [TestMethod]
+    public void Certain_change_before_a_deletion_is_kept()
+    {
+        var records = FileSystemNotificationWindow.Normalize([
+            Notification(@"C:\file.txt", ChangeCategory.Changed),
+            Notification(@"C:\file.txt", ChangeCategory.Deleted)]);
+
+        Assert.HasCount(2, records);
+    }
+
     private static RawFileSystemNotification Notification(string path, ChangeCategory category) =>
         new(@"C:\", path, category, DateTimeOffset.UtcNow);
 }

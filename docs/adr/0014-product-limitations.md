@@ -24,9 +24,11 @@ best-effort attribution. The following limitations remain explicit.
   point-in-time volume image. A scope that continues changing is rejected and
   retried rather than published as complete.
 * Windows can send attribute and size notifications when an unchanged system file is first opened.
-  WinFIMLog leaves them out if the NTFS change time shows that the file did not change recently. A program that sets this time back
-  through a low-level call can hide an attribute change from live monitoring. Content, permission,
-  rename and delete events do not depend on it.
+  WinFIMLog leaves them out if the NTFS change time shows that the file did not change recently.
+  A program that sets this time back through a low-level call can hide an attribute change from
+  live monitoring. The next baseline still finds a file that became hidden or read-only, if an
+  earlier baseline of schema version 2 exists. Content, permission, rename and delete events do not
+  depend on the change time.
 * The filesystem scan asks Windows for background mode, so that it gives way to other programs. It
   then takes longer. If Windows refuses, the scan runs at normal priority. On a host with many monitored files, the first baseline can take hours.
 * Path is the current entity identity. Rename and delete/recreate continuity is

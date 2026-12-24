@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
+using WinFIMLog.FIM;
 using WinFIMLog.IO.Security;
 
 namespace WinFIMLog.Snapshots
@@ -65,7 +66,8 @@ namespace WinFIMLog.Snapshots
         {
             try
             {
-                if (new FileInfo(path).Length > hashSizeLimit)
+                member.SizeBytes = new FileInfo(path).Length;
+                if (member.SizeBytes > hashSizeLimit)
                 { member.HashState = HashEvidenceState.SkippedBySizeCap; return; }
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 member.ContentHash = Convert.ToHexString(SHA256.HashData(stream));
@@ -121,6 +123,9 @@ namespace WinFIMLog.Snapshots
                 IsSparse = attributes.HasFlag(FileAttributes.SparseFile),
                 IsTemporary = attributes.HasFlag(FileAttributes.Temporary),
                 IsOffline = attributes.HasFlag(FileAttributes.Offline),
+                IsHidden = attributes.HasFlag(FileAttributes.Hidden),
+                IsReadOnly = attributes.HasFlag(FileAttributes.ReadOnly),
+                ChangeTimeTicks = FileChangeTime.TryGet(path)?.UtcTicks,
                 LinkCount = !directory && !reparse ? FileLinkCount.TryGet(path) : null
             };
             CaptureAcl(path, member);

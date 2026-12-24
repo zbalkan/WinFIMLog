@@ -41,8 +41,9 @@ startup baseline.
 ## Evidence
 
 Filesystem membership separates node type, SHA-256 content, hash state, ACL
-evidence/state, named streams, nullable link count, and explicit system, sparse,
-temporary and offline attributes. Directories and reparse
+evidence/state, named streams, nullable link count, size, NTFS change time, and explicit
+system, sparse, temporary, offline, hidden and read-only attributes. Size,
+change time, hidden and read-only were added with filesystem schema version 2. Directories and reparse
 points are evidence nodes; reparse points are not traversed. Registry membership
 supports typed raw value data and unavailable states. Configured HKCU roots are
 expanded across every currently loaded SID hive; explicit HKU roots remain

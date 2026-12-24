@@ -25,7 +25,7 @@ public sealed class FileSystemBaselineAvailabilityTests
             Assert.IsFalse(availability.IsEstablished(configuration));
 
             var first = repository.Begin(BaselineSource.FileSystem, configuration.ScopeHash,
-                SourceIdentityProvider.FileSystem(configuration.MonitoredPaths));
+                SourceIdentityProvider.FileSystem(configuration.MonitoredPaths), BaselineMetadata.FileSystemSchemaVersion);
             availability.Refresh(configuration);
             Assert.IsFalse(availability.IsEstablished(configuration));
 
@@ -34,7 +34,7 @@ public sealed class FileSystemBaselineAvailabilityTests
             Assert.IsTrue(availability.IsEstablished(configuration));
 
             _ = repository.Begin(BaselineSource.FileSystem, configuration.ScopeHash,
-                SourceIdentityProvider.FileSystem(configuration.MonitoredPaths));
+                SourceIdentityProvider.FileSystem(configuration.MonitoredPaths), BaselineMetadata.FileSystemSchemaVersion);
             availability.Refresh(configuration);
             Assert.IsTrue(availability.IsEstablished(configuration),
                 "A subsequent scan must retain the last completed baseline availability.");

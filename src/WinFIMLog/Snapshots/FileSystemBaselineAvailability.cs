@@ -34,7 +34,7 @@ namespace WinFIMLog.Snapshots
         {
             var identity = SourceIdentityProvider.FileSystem(configuration.MonitoredPaths);
             var complete = repository.LatestComplete(BaselineSource.FileSystem,
-                configuration.ScopeHash, identity) is not null;
+                configuration.ScopeHash, identity, BaselineMetadata.FileSystemSchemaVersion) is not null;
             lock (sync)
             {
                 establishedScope = complete ? configuration.ScopeHash : string.Empty;

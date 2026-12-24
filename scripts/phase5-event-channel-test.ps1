@@ -7,12 +7,19 @@ if ($LASTEXITCODE -or $configuration -notmatch 'enabled: true') { throw "$WinFIM
 if ($configuration -notmatch 'isolation: Custom') { throw "$WinFIMLogChannel does not enforce its write permission" }
 $access = ($configuration -split "`n" | Select-String 'channelAccess:').ToString()
 $serviceSid = (sc.exe showsid WinFIMLog | Select-String 'S-1-5-80-[0-9-]+').Matches.Value
-# 0x2 is write access and 0xf0007 is full access.
-$writers = [regex]::Matches($access, '\(A;;(0x2|0xf0007);;;([^)]+)\)') | ForEach-Object { $_.Groups[2].Value } | Sort-Object
+# An access mask may combine rights, so every entry is checked for the write right, 0x2.
+$writers = [regex]::Matches($access, '\(([^)]*)\)') | ForEach-Object {
+    $type, $null, $mask, $null, $null, $account = $_.Groups[1].Value -split ';'
+    if ($type -eq 'A') {
+        if ($mask -notmatch '^0x[0-9a-f]+$') { throw "$WinFIMLogChannel has an access entry that cannot be checked: $($_.Value)" }
+        if ([Convert]::ToInt64($mask, 16) -band 2) { $account }
+    }
+} | Sort-Object
 if (($writers -join ',') -ne (($serviceSid, 'SY' | Sort-Object) -join ',')) { throw "$WinFIMLogChannel has unexpected writers: $access" }
 
 $heartbeat = Get-WinFIMLogEvent -Id 7790 -MaxEvents 1
 if (-not $heartbeat) { throw 'No heartbeat was found.' }
+if ($heartbeat.Version -ne 1) { throw "The heartbeat has event version $($heartbeat.Version) instead of 1." }
 foreach ($field in 'RecordId','ScopeHash','QueueDepth','OldestItemAgeMs','Accepted','Processed','Dropped','EnrichmentFailures','EventOutboxPending') {
     if (-not $heartbeat.Fields[$field]) { throw "Heartbeat field '$field' is absent." }
 }

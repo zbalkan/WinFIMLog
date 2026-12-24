@@ -12,10 +12,6 @@
         <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     </PropertyGroup>
 
-    <ItemGroup>
-        <None Include="WinFIMLog.man" />
-    </ItemGroup>
-
     <Target Name="CompileEventManifest" BeforeTargets="CoreCompile" Condition="'$(OS)' == 'Windows_NT'">
         <ItemGroup>
             <_ManifestCompiler Include="$(MSBuildProgramFiles32)\Windows Kits\10\bin\10.*\x64\mc.exe" />

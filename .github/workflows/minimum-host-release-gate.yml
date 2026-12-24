@@ -58,8 +58,11 @@ jobs:
         shell: pwsh
         run: |
           ./publish/WinFIMLog.exe uninstall
+          if ($LASTEXITCODE) { throw "Uninstall failed: $LASTEXITCODE" }
           $left = @((wevtutil el) + (wevtutil ep) | Where-Object { $_ -like '*WinFIM*' })
           if ($left) { throw "Remains after uninstall: $($left -join ', ')" }
+          if (Get-Service WinFIMLog -ErrorAction SilentlyContinue) { throw 'The service remains after uninstall.' }
+          # Every failure above throws. Without this, the exit code of wevtutil would decide the step.
           exit 0
       - uses: actions/upload-artifact@v7
         if: always()

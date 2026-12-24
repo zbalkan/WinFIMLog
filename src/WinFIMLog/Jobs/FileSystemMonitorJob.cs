@@ -20,7 +20,7 @@ namespace WinFIMLog.Jobs
         private readonly Settings _settings;
         private readonly ISnapshotCoordinator _snapshots;
         private readonly Lock _watcherLock = new();
-        private readonly List<FileSystemWatcher> _watchers;
+        private readonly List<DirectoryWatchers> _watchers;
         private bool _disposedValue;
         private bool _stopping;
 
@@ -52,25 +52,25 @@ namespace WinFIMLog.Jobs
                     return;
                 }
 
-                var watchersByPath = new Dictionary<string, FileSystemWatcher>(StringComparer.OrdinalIgnoreCase);
+                var watchersByPath = new Dictionary<string, DirectoryWatchers>(StringComparer.OrdinalIgnoreCase);
                 foreach (var watcher in _watchers.ToArray())
                 {
-                    var watcherPath = watcher.Path;
+                    var watcherPath = watcher.Changes.Path;
                     if (!watchersByPath.TryAdd(watcherPath, watcher))
                     {
-                        DisposeWatcher(watcher);
+                        DisposeWatchers(watcher);
                         _watchers.Remove(watcher);
                         _logger.LogWarning("Removed duplicate file system watcher for directory {Directory}", watcherPath);
                         continue;
                     }
 
                     if (desired.Contains(watcherPath) &&
-                        watcher.InternalBufferSize == configuration.WatcherBufferSizeKB * 1024)
+                        watcher.Changes.InternalBufferSize == configuration.WatcherBufferSizeKB * 1024)
                     {
                         continue;
                     }
 
-                    DisposeWatcher(watcher);
+                    DisposeWatchers(watcher);
                     _watchers.Remove(watcher);
                     watchersByPath.Remove(watcherPath);
                     _logger.LogInformation("Removed file system watcher for directory {Directory}", watcherPath);
@@ -82,7 +82,7 @@ namespace WinFIMLog.Jobs
                         continue;
                     }
 
-                    var watcher = CreateWatcher(path, configuration);
+                    var watcher = CreateWatchers(path, configuration);
                     _watchers.Add(watcher);
                     watchersByPath.Add(path, watcher);
                     _logger.LogInformation("Added file system watcher for directory {Directory}", path);
@@ -110,40 +110,73 @@ namespace WinFIMLog.Jobs
         private static string? SenderPath(EffectiveSettings configuration, string path) =>
             Array.Find(configuration.MonitoredPaths, root => PathScopeMatcher.IsWithin(root, path));
 
-        private FileSystemWatcher CreateWatcher(string path, EffectiveSettings configuration)
+        /// <summary>Starts the two watchers of one directory.</summary>
+        /// <remarks>
+        /// A notification does not say what caused it. Windows can send attribute and size
+        /// notifications without a change, so they have their own watcher and are confirmed later.
+        /// </remarks>
+        private DirectoryWatchers CreateWatchers(string path, EffectiveSettings configuration)
         {
-            var watcher = new FileSystemWatcher(path)
-            {
-                NotifyFilter = NotifyFilters.Attributes
-                                | NotifyFilters.CreationTime
+            var changes = CreateWatcher(path, configuration, NotifyFilters.CreationTime
                                 | NotifyFilters.DirectoryName
                                 | NotifyFilters.FileName
 
                                 // | NotifyFilters.LastAccess // This creates so much bloat.
                                 | NotifyFilters.LastWrite
-                                | NotifyFilters.Security
-                                | NotifyFilters.Size,
+                                | NotifyFilters.Security);
+            try
+            {
+                changes.Changed += OnChanged;
+                changes.Renamed += OnRenamed;
+                changes.Created += OnCreated;
+                changes.Deleted += OnDeleted;
+                changes.EnableRaisingEvents = true;
+
+                var metadata = CreateWatcher(path, configuration, NotifyFilters.Attributes | NotifyFilters.Size);
+                try
+                {
+                    metadata.Changed += OnMetadataChanged;
+                    metadata.EnableRaisingEvents = true;
+                    return new DirectoryWatchers(changes, metadata);
+                }
+                catch
+                {
+                    DisposeWatcher(metadata);
+                    throw;
+                }
+            }
+            catch
+            {
+                DisposeWatcher(changes);
+                throw;
+            }
+        }
+
+        private FileSystemWatcher CreateWatcher(string path, EffectiveSettings configuration, NotifyFilters filter)
+        {
+            var watcher = new FileSystemWatcher(path)
+            {
+                NotifyFilter = filter,
                 IncludeSubdirectories = true,
                 InternalBufferSize = configuration.WatcherBufferSizeKB * 1024,
                 Filter = string.Empty,
                 EnableRaisingEvents = false
             };
-
-            watcher.Changed += OnChanged;
-            watcher.Renamed += OnRenamed;
-            watcher.Created += OnCreated;
-            watcher.Deleted += OnDeleted;
-
             watcher.Error += OnError;
-
-            watcher.EnableRaisingEvents = true;
             return watcher;
+        }
+
+        private void DisposeWatchers(DirectoryWatchers watchers)
+        {
+            DisposeWatcher(watchers.Changes);
+            DisposeWatcher(watchers.Metadata);
         }
 
         private void DisposeWatcher(FileSystemWatcher watcher)
         {
             watcher.EnableRaisingEvents = false;
             watcher.Changed -= OnChanged;
+            watcher.Changed -= OnMetadataChanged;
             watcher.Renamed -= OnRenamed;
             watcher.Created -= OnCreated;
             watcher.Deleted -= OnDeleted;
@@ -163,7 +196,7 @@ namespace WinFIMLog.Jobs
 
                 foreach (var path in configuration.MonitoredPaths)
                 {
-                    var watcher = CreateWatcher(path, configuration);
+                    var watcher = CreateWatchers(path, configuration);
                     _watchers.Add(watcher);
                     _logger.LogInformation("Initiated file system watcher for directory {directory}", path);
                 }
@@ -171,6 +204,9 @@ namespace WinFIMLog.Jobs
         }
 
         private void OnChanged(object sender, FileSystemEventArgs e) => ProcessEvent(e.FullPath, ChangeCategory.Changed);
+
+        private void OnMetadataChanged(object sender, FileSystemEventArgs e) =>
+            ProcessEvent(e.FullPath, ChangeCategory.Changed, needsConfirmation: true);
 
         private void OnCreated(object sender, FileSystemEventArgs e) => ProcessEvent(e.FullPath, ChangeCategory.Created);
 
@@ -189,21 +225,22 @@ namespace WinFIMLog.Jobs
             {
                 lock (_watcherLock)
                 {
-                    if (_stopping || !_watchers.Contains(failed))
+                    var watchers = _watchers.Find(item => item.Changes == failed || item.Metadata == failed);
+                    if (_stopping || watchers is null)
                     {
                         return;
                     }
 
                     scope = failed.Path;
-                    _watchers.Remove(failed);
-                    DisposeWatcher(failed);
+                    _watchers.Remove(watchers);
+                    DisposeWatchers(watchers);
                     var configuration = _settings.Capture();
                     if (!configuration.MonitoredPaths.Contains(scope, StringComparer.OrdinalIgnoreCase))
                     {
                         return;
                     }
 
-                    _watchers.Add(CreateWatcher(scope, configuration));
+                    _watchers.Add(CreateWatchers(scope, configuration));
                 }
             }
             catch (Exception exception)
@@ -266,7 +303,7 @@ namespace WinFIMLog.Jobs
                 : null;
         }
 
-        private void ProcessEvent(string path, ChangeCategory category)
+        private void ProcessEvent(string path, ChangeCategory category, bool needsConfirmation = false)
         {
             var configuration = _settings.Capture();
             if (!configuration.IsMonitoredPath(path))
@@ -275,7 +312,8 @@ namespace WinFIMLog.Jobs
             }
 
             _capture.TryAdmit(new RawFileSystemNotification(
-                SenderPath(configuration, path) ?? string.Empty, path, category, DateTimeOffset.UtcNow));
+                SenderPath(configuration, path) ?? string.Empty, path, category, DateTimeOffset.UtcNow,
+                NeedsConfirmation: needsConfirmation));
         }
 
         private void Stop()
@@ -290,12 +328,14 @@ namespace WinFIMLog.Jobs
                 _stopping = true;
                 foreach (var watcher in _watchers)
                 {
-                    DisposeWatcher(watcher);
+                    DisposeWatchers(watcher);
                 }
 
                 _watchers.Clear();
             }
         }
+
+        private sealed record DirectoryWatchers(FileSystemWatcher Changes, FileSystemWatcher Metadata);
 
         #region Dispose
 

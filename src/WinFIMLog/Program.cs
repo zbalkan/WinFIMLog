@@ -41,6 +41,9 @@ namespace WinFIMLog
 
         private static IHostBuilder CreateHostBuilder(string[] args) =>
             Host.CreateDefaultBuilder(args)
+                // Must precede ClearProviders. It adds a logger for the Application log, which throws
+                // on every warning or error because the WinFIMLog source belongs to another log.
+                .UseWindowsService()
                 .ConfigureLogging(logging =>
                 {
                     logging.ClearProviders();
@@ -96,7 +99,6 @@ namespace WinFIMLog
                     _ = services.AddHostedService<BufferConsumer>();
                     _ = services.AddHostedService<FileSystemEnrichmentWorker>();
                     _ = services.AddHostedService<JobOrchestrator>();
-                })
-                .UseWindowsService();
+                });
     }
 }

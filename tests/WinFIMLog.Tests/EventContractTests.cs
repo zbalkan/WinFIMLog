@@ -53,6 +53,7 @@ public sealed class EventContractTests
         var complete = new string('x', 4096);
 
         Assert.AreEqual(complete, EventFieldFormatter.FormatValue(complete));
-        Assert.EndsWith("... [truncated, original length 4097]", EventFieldFormatter.FormatValue(complete + "x"));
+        Assert.AreEqual(new string('x', 4048) + "... [truncated, original length 4097]",
+            EventFieldFormatter.FormatValue(complete + "x"));
     }
 }

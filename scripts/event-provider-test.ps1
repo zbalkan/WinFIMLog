@@ -26,6 +26,7 @@ function Wait-RegistryEvent([string]$ValueName, [scriptblock]$Between = {}) {
 function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { throw "FAILED: $Message" }; Write-Host "ok: $Message" }
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
+$createdRun = $false
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -34,7 +35,8 @@ try {
     Assert ($configuration -match 'enabled: true') 'channel is enabled'
     Assert ($configuration.Contains("(A;;0x2;;;$serviceSid)")) 'channel grants write access to the service SID'
 
-    if (-not (Test-Path $run)) { New-Item $run | Out-Null }
+    $createdRun = -not (Test-Path $run)
+    if ($createdRun) { New-Item $run | Out-Null }
 
     # Repeat the change until monitoring has started.
     $attempt = 0
@@ -121,4 +123,7 @@ try { New-WinEvent -ProviderName $provider -Id 7780 -Version 1 -Payload 'time', 
 finally {
     & wevtutil.exe sl $channel /e:true
     foreach ($name in $names) { Remove-ItemProperty $run $name -ErrorAction SilentlyContinue }
+    # Another program may have used the key in the meantime.
+    $key = Get-Item $run -ErrorAction SilentlyContinue
+    if ($createdRun -and $key -and -not $key.ValueCount -and -not $key.SubKeyCount) { Remove-Item $run -ErrorAction SilentlyContinue }
 }

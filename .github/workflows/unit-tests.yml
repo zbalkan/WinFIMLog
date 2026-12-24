@@ -9,6 +9,7 @@ on:
       - 'Directory.Packages.props'
       - 'docs/*.md'
       - '*.slnx'
+      - 'scripts/**'
       - 'src/**'
       - 'tests/**'
   push:
@@ -20,6 +21,7 @@ on:
       - 'Directory.Packages.props'
       - 'docs/*.md'
       - '*.slnx'
+      - 'scripts/**'
       - 'src/**'
       - 'tests/**'
   workflow_dispatch:

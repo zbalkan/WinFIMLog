@@ -78,10 +78,31 @@ try {
     $stored = Get-WinFIMLogFields $record
     Assert ($stored.Count -eq 26 -and $stored.TargetFilename.Length -eq 4096 -and $stored.User.Length -eq 4096) 'the largest event is complete'
 
-    $denied = try { New-WinEvent -ProviderName $provider -Id 7780 -Version 1 -Payload 'time', "$largest-forged", 'c', 'm', 'e'; $null } catch { $_ }
+    # Events are evidence, so nobody but the service may write them.
+    $forgery = Join-Path $env:PUBLIC "$largest.ps1"
+    Set-Content $forgery @"
+param(`$Name)
+try { New-WinEvent -ProviderName $provider -Id 7780 -Version 1 -Payload 'time', "$largest-`$Name", 'c', 'm', 'e' -ErrorAction Stop; `$result = 'accepted' } catch { `$result = "refused: `$_" }
+"`$([Security.Principal.WindowsIdentity]::GetCurrent().Name) `$result" | Set-Content "$forgery.`$Name.txt"
+"@
+    $password = ConvertTo-SecureString "$([Guid]::NewGuid())aA1!" -AsPlainText -Force
+    New-LocalUser WinFIMLogForger -Password $password | Out-Null
+    try {
+        Add-LocalGroupMember -SID S-1-5-32-545 -Member WinFIMLogForger -ErrorAction SilentlyContinue
+        $credential = [pscredential]::new("$env:COMPUTERNAME\WinFIMLogForger", $password)
+        $shell = (Get-Process -Id $PID).Path
+        Start-Process $shell -Credential $credential -WorkingDirectory $env:PUBLIC -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $forgery user"
+        & $forgery administrator
+    }
+    finally { Remove-LocalUser WinFIMLogForger }
     Start-Sleep -Seconds 3
-    $forged = Get-WinEvent -LogName $channel -FilterXPath "*[EventData[Data[@Name='RecordId']='$largest-forged']]" -ErrorAction SilentlyContinue
-    Assert (-not $forged) "an administrator cannot write events as WinFIMLog ($denied)"
+    $forged = foreach ($writer in 'user', 'administrator') {
+        # Without this file the attempt did not run and would prove nothing.
+        Write-Host "Forgery attempt: $(Get-Content "$forgery.$writer.txt" -ErrorAction Stop)"
+        if (Get-WinEvent -LogName $channel -FilterXPath "*[EventData[Data[@Name='RecordId']='$largest-$writer']]" -ErrorAction SilentlyContinue) { $writer }
+    }
+    Remove-Item "$forgery*"
+    Assert (-not $forged) "only the service can write events (forged by: $($forged -join ', '))"
 
     $before = Get-Date
     & wevtutil.exe sl $channel /e:false

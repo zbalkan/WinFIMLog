@@ -1,6 +1,6 @@
 # ADR-0007 — Event Log as transport
 
-* Status: Superseded in part by ADR-0008; format and channel revised for 1.0
+* Status: Superseded in part by ADR-0008; format and channel revised for 0.2.0
 * Date: 2026-08-16, revised 2026-12-24
 
 ## Decision

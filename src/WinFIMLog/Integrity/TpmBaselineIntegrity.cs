@@ -198,6 +198,15 @@ namespace WinFIMLog.Integrity
                 writer.Write(member.IsSparse);
                 writer.Write(member.IsTemporary);
                 writer.Write(member.IsOffline);
+                if (baseline.Source == BaselineSource.FileSystem &&
+                    baseline.SchemaVersion >= BaselineMetadata.FileSystemSchemaVersion)
+                {
+                    writer.Write(member.IsHidden);
+                    writer.Write(member.IsReadOnly);
+                    WriteNullable(writer, member.SizeBytes);
+                    WriteNullable(writer, member.ChangeTimeTicks);
+                }
+
                 WriteNullable(writer, member.RegistryValueKind);
                 WriteNullable(writer, member.RegistryValueData);
             }
@@ -236,6 +245,15 @@ namespace WinFIMLog.Integrity
         }
 
         private static void WriteNullable(BinaryWriter writer, int? value)
+        {
+            writer.Write(value.HasValue);
+            if (value.HasValue)
+            {
+                writer.Write(value.Value);
+            }
+        }
+
+        private static void WriteNullable(BinaryWriter writer, long? value)
         {
             writer.Write(value.HasValue);
             if (value.HasValue)

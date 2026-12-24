@@ -25,7 +25,8 @@ best-effort attribution. The following limitations remain explicit.
   retried rather than published as complete.
 * Windows can send attribute and size notifications when an unchanged system file is first opened.
   WinFIMLog reports them only if the NTFS change time is recent. A program that sets this time back
-  through a low-level call can hide an attribute change from live monitoring. Content, permission,
+  through a low-level call can hide an attribute change from live monitoring. The next baseline
+  still finds a file that became hidden or read-only. Content, permission,
   rename and delete events do not depend on it.
 * The filesystem scan asks Windows for background mode, so that it gives way to other programs. It
   then takes longer. If Windows refuses, the scan runs at normal priority. On a host with many monitored files, the first baseline can take hours.

@@ -69,6 +69,7 @@ namespace WinFIMLog.Snapshots
             var tpmEnabled = IsTpmIntegrityAvailable(configuration, FallbackAlgorithmFor(BaselineSource.FileSystem));
             var baseline = repository.Begin(BaselineSource.FileSystem, configuration.ScopeHash,
                 SourceIdentityProvider.FileSystem(configuration.MonitoredPaths),
+                BaselineMetadata.FileSystemSchemaVersion,
                 algorithm: tpmEnabled ? BaselineAlgorithm.TpmRsaPssSha256 : FallbackAlgorithmFor(BaselineSource.FileSystem));
             try
             {

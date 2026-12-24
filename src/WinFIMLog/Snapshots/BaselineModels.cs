@@ -46,9 +46,17 @@ namespace WinFIMLog.Snapshots
         public string BaselineId { get; set; } = string.Empty;
         public string? ContentHash { get; set; }
 
+        /// <summary>
+        ///     NTFS change time in UTC ticks. It is kept for investigations and not compared, because
+        ///     harmless maintenance also moves it.
+        /// </summary>
+        public long? ChangeTimeTicks { get; set; }
+
+        /// <summary>The compared evidence. The size counts only for a file that is too large to hash.</summary>
         public string Fingerprint => string.Join("|", NodeType, ContentHash, HashState,
             AclState, AclEvidence, string.Join("\u001f", StreamNames), LinkCount,
-            IsSystem, IsSparse, IsTemporary, IsOffline,
+            IsSystem, IsSparse, IsTemporary, IsOffline, IsHidden, IsReadOnly,
+            HashState == HashEvidenceState.SkippedBySizeCap ? SizeBytes : null,
             RegistryValueKind, RegistryValueData is null ? "" : Convert.ToBase64String(RegistryValueData));
 
         public HashEvidenceState HashState { get; set; }
@@ -57,7 +65,9 @@ namespace WinFIMLog.Snapshots
         // Phase 4 D4 deliberately uses normalised path identity.
         public string Identity { get; set; } = string.Empty;
 
+        public bool IsHidden { get; set; }
         public bool IsOffline { get; set; }
+        public bool IsReadOnly { get; set; }
         public bool IsSparse { get; set; }
         public bool IsSystem { get; set; }
         public bool IsTemporary { get; set; }
@@ -66,6 +76,7 @@ namespace WinFIMLog.Snapshots
         public string Path { get; set; } = string.Empty;
         public byte[]? RegistryValueData { get; set; }
         public string? RegistryValueKind { get; set; }
+        public long? SizeBytes { get; set; }
         public string[] StreamNames { get; set; } = [];
     }
 
@@ -84,6 +95,12 @@ namespace WinFIMLog.Snapshots
         public byte[]? IntegritySignature { get; set; }
         public long ItemCount { get; set; }
         public int ObservationPasses { get; set; }
+        /// <summary>
+        ///     Version 2 adds hidden, read-only, size and change time. A new version starts a new
+        ///     baseline, so that older ones without these values do not look changed.
+        /// </summary>
+        public const int FileSystemSchemaVersion = 2;
+
         public int SchemaVersion { get; set; } = 1;
         public string ScopeHash { get; set; } = string.Empty;
         public BaselineSource Source { get; set; }

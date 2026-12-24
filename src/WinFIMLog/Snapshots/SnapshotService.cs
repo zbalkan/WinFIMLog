@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using WinFIMLog.Data;
 using WinFIMLog.Health;
 using WinFIMLog.Integrity;
+using WinFIMLog.Utils;
 
 namespace WinFIMLog.Snapshots
 {
@@ -72,8 +73,14 @@ namespace WinFIMLog.Snapshots
             try
             {
                 var source = new FileSystemSnapshotSource(configuration.HashLimitMB, configuration.IsMonitoredPath);
-                var observation = await Task.Run(() => CursorlessSnapshotConvergence.Capture(
-                    () => source.Capture(configuration.MonitoredPaths)), cancellationToken);
+                var observation = await Task.Run(() =>
+                {
+                    // The scan reads every monitored file at least twice. In background mode Windows
+                    // serves the disk requests of other programs first.
+                    using var background = new BackgroundThreadMode();
+                    return CursorlessSnapshotConvergence.Capture(
+                        () => source.Capture(configuration.MonitoredPaths, cancellationToken));
+                }, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 baseline.ConsistencyMethod = "CursorlessConsecutiveAgreement";
                 baseline.ObservationPasses = observation.Passes;

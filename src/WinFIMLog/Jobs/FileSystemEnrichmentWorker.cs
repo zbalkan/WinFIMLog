@@ -59,12 +59,13 @@ namespace WinFIMLog.Jobs
                 }
 
                 await Task.Delay(NormalizationWindow, CancellationToken.None);
-                _attribution.Flush();
-                await Task.Delay(FlushDelay, CancellationToken.None);
                 while (_capture.TryRead(out var raw))
                 {
                     pending.Add(raw);
                 }
+
+                _attribution.Flush();
+                await Task.Delay(FlushDelay, CancellationToken.None);
 
                 var succeeded = true;
                 foreach (var raw in FileSystemNotificationWindow.Normalize(pending))

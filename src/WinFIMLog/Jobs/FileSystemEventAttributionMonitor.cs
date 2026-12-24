@@ -176,7 +176,8 @@ namespace WinFIMLog.Jobs
             }
 
             var isChange = !string.Equals(data.OpcodeName, OpenOpcode, StringComparison.Ordinal);
-            if (!isChange && TryGet(path, out _))
+            if (!isChange && TryGet(path, out var known) &&
+                (known.IsChange || known.Status == AttributionStatus.Attributed))
             {
                 // Opening a file says little: a later reader must not replace who changed it.
                 return;

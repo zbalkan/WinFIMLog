@@ -20,9 +20,9 @@ Every filesystem finding carries `AttributionStatus`, `AttributionMethod`, `Attr
 
 ## Kernel ETW tier
 
-The existing kernel session enables process start/stop, process rundown, FileIO, and FileIOInit events. The rundown lists the processes that already run when the session starts. Windows kernel events carry no unique process number, so file activity joins the process that had the PID at the time of the file event. Process and file events come from one session with one clock, so a reused PID cannot select a different process. A process that has ended stays available for its earlier file events.
+The existing kernel session enables process start/stop, process rundown, FileIO, and FileIOInit events. The rundown lists the processes that already run when the session starts. Windows kernel events carry no unique process number, so file activity joins the process that had the PID at the time of the file event. Process and file events come from one session with one clock, so a reused PID cannot select a different process. A process that has ended stays available for its earlier file events until another process gets the same PID.
 
-The source timestamp is the ETW timestamp. Confidence is `High` when the process wrote, renamed, deleted or changed the file, `Low` when it was only seen opening it, and `None` for missing evidence. A later reader never replaces the process that changed the file. The join between a notification and a kernel event uses the path and a window of ten seconds, so two processes that change the same file in quick succession can be confused.
+The source timestamp is the ETW timestamp. Confidence is `High` when the process wrote, renamed, deleted or changed the file, `Low` when it was only seen opening it, and `None` for missing evidence. The join between a notification and a kernel event uses the path. The last process that changed a path is kept for ten seconds, and a reader does not replace it in that time. Two processes that change the same file in quick succession can therefore be confused.
 
 The process token is opened after the event. This can fail after exit or through access denial; the program name remains useful while the user and the image path remain empty.
 

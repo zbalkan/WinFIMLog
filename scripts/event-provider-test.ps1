@@ -70,18 +70,19 @@ try {
     # already ended at least by name.
     $byThis = Join-Path $env:SystemRoot "System32\winfimlog-by-this-$([Guid]::NewGuid().ToString('N')).txt"
     $byChild = Join-Path $env:SystemRoot "System32\winfimlog-by-child-$([Guid]::NewGuid().ToString('N')).txt"
+    $writtenAt = Get-Date
     [IO.File]::WriteAllText($byThis, 'this process')
     # Reading the file right after must not blame the reader.
     & cmd.exe /c "type $byThis" | Out-Null
     & cmd.exe /c "echo child> $byChild"
     $me = [Security.Principal.WindowsIdentity]::GetCurrent()
     $self = Get-Process -Id $PID
-    $written = (Wait-FileEvent $byThis 7776).Fields
-    $child = (Wait-FileEvent $byChild 7776).Fields
+    $written = (Wait-FileEvent $byThis 7776 $writtenAt).Fields
+    $child = (Wait-FileEvent $byChild 7776 $writtenAt).Fields
     foreach ($f in $written, $child) {
         Write-Host ("Attribution: " + (('AttributionStatus', 'AttributionMethod', 'AttributionConfidence', 'AttributionMissingReason', 'ProcessId', 'ProcessName', 'Image', 'UserSid', 'User' | ForEach-Object { "$_=$($f[$_])" }) -join '; '))
     }
-    Assert ($written.AttributionStatus -eq 'Attributed' -and $written.ProcessId -eq $PID) 'a file change is attributed to its process'
+    Assert ($written.AttributionStatus -eq 'Attributed' -and $written.AttributionConfidence -eq 'High' -and $written.ProcessId -eq $PID) 'a file change is attributed to its process'
     Assert ($written.ProcessName -eq $self.Name -and $written.Image -eq $self.Path) 'a file change names the program and its path'
     Assert ($written.UserSid -eq $me.User.Value -and $written.User -eq $me.Name) 'a file change names the user'
     Assert ($child.ProcessName -eq 'cmd') 'a file change by a program that has ended names the program'

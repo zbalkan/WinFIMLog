@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -89,6 +90,15 @@ namespace WinFIMLog.Attribution
                 objectName.StartsWith(scope, StringComparison.OrdinalIgnoreCase));
         }
 
+        /// <summary>Identifies a Security event for deduplication.</summary>
+        /// <remarks>
+        /// Windows numbers events from 1 again after the log is cleared. The number alone would make
+        /// new evidence look like a duplicate, and the outbox would drop it.
+        /// </remarks>
+        internal static string EvidenceId(DateTime? created, long? recordId) => created is { } time && recordId is { } number
+            ? string.Create(CultureInfo.InvariantCulture, $"security-{time.ToUniversalTime().Ticks}-{number}")
+            : Guid.NewGuid().ToString("N");
+
         private void OnRecord(object? sender, EventRecordWrittenEventArgs args)
         {
             if (args.EventException != null)
@@ -112,7 +122,7 @@ namespace WinFIMLog.Attribution
             try
             {
                 eventSink.Write(EventContract.Create(7797, "SecurityAuditAttribution",
-                    record?.RecordId?.ToString() ?? Guid.NewGuid().ToString("N"), settings.ScopeHash,
+                    EvidenceId(record?.TimeCreated, record?.RecordId), settings.ScopeHash,
                     new Dictionary<string, object?>
                     {
                         ["NativeEventId"] = record?.Id,

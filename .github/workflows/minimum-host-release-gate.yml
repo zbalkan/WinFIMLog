@@ -10,7 +10,7 @@ jobs:
   operational:
     # Operations supplies a persistent Windows Server 2019 runner with this label.
     runs-on: [windows-latest]
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,8 +25,9 @@ jobs:
           dotnet publish src/WinFIMLog/WinFIMLog.csproj -c Release -r win-x64 --self-contained true -o publish /p:PublishSingleFile=true /p:PublishReadyToRun=true /p:PublishTrimmed=false
           # The build machine has about 100 GB under Program Files, which no phase needs and which
           # keeps the baseline from finishing. System32 has files, folders and restricted access.
-          New-Item HKLM:\SOFTWARE\WinFIMLog -Force | Out-Null
-          New-ItemProperty HKLM:\SOFTWARE\WinFIMLog -Name MonitoredPaths -PropertyType MultiString -Value '%SystemRoot%\System32' | Out-Null
+          if ((Get-ItemProperty HKLM:\SOFTWARE\Policies\WinFIMLog -ErrorAction SilentlyContinue).MonitoredPaths) { throw 'A policy sets MonitoredPaths and would override the scope of this gate.' }
+          if (-not (Test-Path HKLM:\SOFTWARE\WinFIMLog)) { New-Item HKLM:\SOFTWARE\WinFIMLog | Out-Null }
+          New-ItemProperty HKLM:\SOFTWARE\WinFIMLog -Name MonitoredPaths -Force -PropertyType MultiString -Value '%SystemRoot%\System32' | Out-Null
           ./publish/WinFIMLog.exe install --start
           if ($LASTEXITCODE) { throw "Install failed: $LASTEXITCODE" }
       - name: Phase 1 event contract

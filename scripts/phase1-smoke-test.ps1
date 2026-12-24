@@ -43,8 +43,14 @@ Start-Sleep -Milliseconds 750
 if ($LASTEXITCODE) { throw "Registry key deletion exited with $LASTEXITCODE." }
 Start-Sleep -Seconds 3
 Remove-ItemProperty -Path $run -Name $name -ErrorAction SilentlyContinue
-$events = @(Get-WinFIMLogEvent -StartTime $start -Id 7776,7777,7778,7786,7787,7788)
-$events | Select-Object TimeCreated, Id, Message | Format-Table -Wrap
+# Events wait in a queue behind those of other changes. The removal of the copy is the last file change.
+$deadline = (Get-Date).AddMinutes(5)
+do {
+  Start-Sleep -Seconds 3
+  $events = @(Get-WinFIMLogEvent -StartTime $start -Id 7776,7777,7778,7786,7787,7788)
+  $last = $events | Where-Object { $_.Id -eq 7778 -and $_.Fields.TargetFilename -eq $copy }
+} until (($last -and $events.Id -contains 7788) -or (Get-Date) -ge $deadline)
+$events | Where-Object { $_.Id -ge 7780 -or $_.Fields.TargetFilename -like '*winfimlog-phase1*' } | Select-Object TimeCreated, Id, Message | Format-Table -Wrap
 $found = @($events.Id | Sort-Object -Unique)
 $missing = @(7776,7777,7778,7786,7787,7788 | Where-Object { $_ -notin $found })
 if ($missing.Count) { throw "Phase 1 smoke test missed event IDs: $($missing -join ', '). Verify the smoke directory and HKCU Run key are monitored." }

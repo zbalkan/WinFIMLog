@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using WinFIMLog.FIM;
+using WinFIMLog.Snapshots;
 
 namespace WinFIMLog.Events
 {
@@ -18,30 +19,29 @@ namespace WinFIMLog.Events
             return EventContract.Create(eventId, "FileSystemFinding", change.Id, change.ScopeHash,
                 new Dictionary<string, object?>
                 {
-                    ["category"] = change.ChangeCategory.ToString(),
-                    ["operation"] = FileSystemOperation(change),
-                    ["path"] = change.Entity,
-                    ["oldPath"] = change.OldPath,
-                    ["newPath"] = change.NewPath,
-                    ["currentHash"] = change.CurrentHash,
-                    ["previousHash"] = change.PreviousHash,
-                    ["currentSizeBytes"] = change.CurrentSizeBytes,
-                    ["previousSizeBytes"] = change.PreviousSizeBytes,
-                    ["currentAcl"] = change.ACLs,
-                    ["previousAcl"] = change.PreviousACL,
-                    ["objectType"] = change.ObjectType.ToString(),
-                    ["renameCorrelationMethod"] = change.OldPath is not null ? "RuntimeAdjacentBufferPair" : null,
-                    ["renameCorrelationConfidence"] = change.OldPath is not null ? "Low" : null,
-                    ["attributionStatus"] = change.AttributionStatus.ToString(),
-                    ["attributionMethod"] = change.AttributionMethod,
-                    ["attributionConfidence"] = change.AttributionConfidence,
-                    ["attributionSourceTimestamp"] = change.AttributionSourceTimestamp,
-                    ["attributionMissingReason"] = change.AttributionMissingReason,
-                    ["processSequenceNumber"] = change.ProcessSequenceNumber,
-                    ["processId"] = change.ProcessID,
-                    ["processName"] = change.ProcessName,
-                    ["userSid"] = change.UserSID,
-                    ["username"] = change.Username
+                    ["Operation"] = FileSystemOperation(change),
+                    ["TargetFilename"] = change.Entity,
+                    ["PreviousFilename"] = change.OldPath,
+                    ["ObjectType"] = change.ObjectType.ToString(),
+                    ["CurrentHash"] = change.CurrentHash,
+                    ["PreviousHash"] = change.PreviousHash,
+                    ["CurrentSizeBytes"] = change.CurrentSizeBytes,
+                    ["PreviousSizeBytes"] = change.PreviousSizeBytes,
+                    ["CurrentAcl"] = change.ACLs,
+                    ["PreviousAcl"] = change.PreviousACL,
+                    ["RenameCorrelationMethod"] = change.OldPath is not null ? "RuntimeAdjacentBufferPair" : null,
+                    ["RenameCorrelationConfidence"] = change.OldPath is not null ? "Low" : null,
+                    ["AttributionStatus"] = change.AttributionStatus.ToString(),
+                    ["AttributionMethod"] = change.AttributionMethod,
+                    ["AttributionConfidence"] = change.AttributionConfidence,
+                    ["AttributionSourceTimestamp"] = change.AttributionSourceTimestamp,
+                    ["AttributionMissingReason"] = change.AttributionMissingReason,
+                    ["ProcessSequenceNumber"] = change.ProcessSequenceNumber,
+                    ["ProcessId"] = change.ProcessID,
+                    ["ProcessName"] = change.ProcessName,
+                    ["Image"] = change.Image,
+                    ["UserSid"] = change.UserSID,
+                    ["User"] = change.Username
                 });
         }
 
@@ -78,9 +78,26 @@ namespace WinFIMLog.Events
                     ["AttributionSourceTimestamp"] = change.AttributionSourceTimestamp,
                     ["AttributionMissingReason"] = change.AttributionMissingReason,
                     ["ProcessId"] = change.ProcessID,
+                    ["ProcessName"] = change.ProcessName,
                     ["Image"] = change.Image,
                     ["UserSid"] = change.UserSID,
                     ["User"] = change.Username
+                });
+        }
+
+        internal static EventContract Baseline(BaselineMetadata baseline, ReconciliationResult result)
+        {
+            var isRegistry = baseline.Source == BaselineSource.Registry;
+            return EventContract.Create(EventIdCatalog.BaselineFinding, "BaselineFinding", result.Id, baseline.ScopeHash,
+                new Dictionary<string, object?>
+                {
+                    ["BaselineId"] = baseline.Id,
+                    ["Source"] = baseline.Source.ToString(),
+                    ["Operation"] = result.Change == ReconciliationChange.Changed ? "Modified" : result.Change.ToString(),
+                    ["Identity"] = result.Identity,
+                    ["PreviousPath"] = isRegistry && result.OldPath is not null ? AbbreviateRoot(result.OldPath) : result.OldPath,
+                    ["CurrentPath"] = isRegistry && result.NewPath is not null ? AbbreviateRoot(result.NewPath) : result.NewPath,
+                    ["DetectedAt"] = result.DetectedAt
                 });
         }
 

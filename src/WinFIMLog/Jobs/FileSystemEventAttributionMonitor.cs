@@ -176,7 +176,8 @@ namespace WinFIMLog.Jobs
             {
                 _attributions[path] = new Attribution(data.ProcessID, sequence,
                     processEvidence.ProcessName, DateTime.UtcNow, new DateTimeOffset(data.TimeStamp),
-                    processEvidence.Username, processEvidence.UserSid, AttributionStatus.Attributed, null);
+                    processEvidence.Username, processEvidence.UserSid, AttributionStatus.Attributed, null,
+                    processEvidence.Image);
                 return;
             }
 
@@ -195,6 +196,7 @@ namespace WinFIMLog.Jobs
 
             string? username = null;
             string? sid = null;
+            var image = NativeMethods.GetProcessImagePath(data.ProcessID);
             try
             {
                 using var process = Process.GetProcessById(data.ProcessID);
@@ -205,7 +207,7 @@ namespace WinFIMLog.Jobs
             catch (Exception) { /* The kernel identity remains useful after process exit/access denial. */ }
 
             _processes.Record(new ProcessInstanceEvidence(data.ProcessID, sequence.Value,
-                data.ProcessName ?? string.Empty, new DateTimeOffset(data.TimeStamp), username, sid));
+                data.ProcessName ?? string.Empty, new DateTimeOffset(data.TimeStamp), username, sid, image));
             if (string.Equals(data.OpcodeName, "DCStart", StringComparison.OrdinalIgnoreCase))
             {
                 _processes.MarkRundownComplete();
@@ -253,7 +255,8 @@ namespace WinFIMLog.Jobs
             string? Username,
             string? UserSID,
             AttributionStatus Status,
-            string? MissingReason)
+            string? MissingReason,
+            string? Image = null)
         {
             internal static Attribution Missing(int processId, DateTime timestamp, string reason) =>
                 new(processId, null, string.Empty, DateTime.UtcNow, new DateTimeOffset(timestamp),

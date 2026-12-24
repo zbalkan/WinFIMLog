@@ -43,9 +43,6 @@ namespace WinFIMLog.FIM
 
         public string Hive { get; set; }
 
-        /// <summary>Full path of the process executable, or null when Windows does not disclose it.</summary>
-        public string? Image { get; set; }
-
         public string KeyName { get; set; }
 
         public string? ValueData { get; set; }

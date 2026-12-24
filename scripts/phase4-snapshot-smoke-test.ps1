@@ -4,6 +4,7 @@ param(
     [int]$TimeoutMinutes = 60
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'WinFIMLogEvents.ps1')
 $preferences = 'HKLM:\SOFTWARE\WinFIMLog'
 $policy = 'HKLM:\SOFTWARE\Policies\WinFIMLog'
 $scopeConfiguration = if ((Get-ItemProperty $policy -Name MonitoredPaths -ErrorAction SilentlyContinue).MonitoredPaths) { $policy } else { $preferences }
@@ -13,12 +14,10 @@ $root = (Get-ItemProperty $scopeConfiguration -Name MonitoredPaths).MonitoredPat
     Select-Object -First 1
 if (-not $root) { throw 'No concrete monitored root is available for the Phase 4 check.' }
 
-function Wait-WinFIMLogEvent([datetime]$after, [scriptblock]$predicate, [string]$description,
-    [string]$logName = 'WinFIMLog', [string]$providerName = 'WinFIMLog') {
+function Wait-WinFIMLogEvent([datetime]$after, [int]$id, [scriptblock]$predicate, [string]$description) {
     $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
     do {
-        $event = Get-WinEvent -FilterHashtable @{ LogName=$logName; ProviderName=$providerName; StartTime=$after } -ErrorAction SilentlyContinue |
-            Where-Object $predicate | Select-Object -First 1
+        $event = Get-WinFIMLogEvent -StartTime $after -Id $id | Where-Object $predicate | Select-Object -First 1
         if ($event) { return $event }
         Start-Sleep -Seconds 5
     } while ((Get-Date) -lt $deadline)
@@ -28,7 +27,7 @@ function Wait-WinFIMLogEvent([datetime]$after, [scriptblock]$predicate, [string]
 # Establish a complete comparison baseline.
 $start = Get-Date
 Restart-Service $ServiceName
-Wait-WinFIMLogEvent $start { $_.Message -match 'Completed filesystem baseline' } 'the initial complete filesystem baseline' | Out-Null
+Wait-WinFIMLogEvent $start 7780 { $_.Fields.Message -match 'Completed filesystem baseline' } 'the initial complete filesystem baseline' | Out-Null
 
 # A persistent change made while stopped must be found by the startup snapshot.
 Stop-Service $ServiceName
@@ -36,8 +35,8 @@ $offlineFile = Join-Path $root "winfimlog-offline-$([Guid]::NewGuid()).txt"
 Set-Content -LiteralPath $offlineFile -Value 'created while WinFIMLog was stopped'
 $restart = Get-Date
 Start-Service $ServiceName
-$finding = Wait-WinFIMLogEvent $restart { $_.Id -eq 7795 -and $_.Message -like "*$offlineFile*" } `
-    'event 7795 for the offline persistent change' 'WinFIMLog' 'WinFIMLog'
+$finding = Wait-WinFIMLogEvent $restart 7795 { $_.Fields.CurrentPath -eq $offlineFile } `
+    'event 7795 for the offline persistent change'
 $finding | Select-Object TimeCreated, Id, Message | Format-List
 
 # Database deletion must build a complete baseline regardless of the legacy flag.
@@ -48,7 +47,7 @@ Remove-Item -LiteralPath "$database-log" -Force -ErrorAction SilentlyContinue
 New-ItemProperty -Path $preferences -Name FileDiscoveryCompleted -PropertyType DWord -Value 1 -Force | Out-Null
 $databaseRestart = Get-Date
 Start-Service $ServiceName
-Wait-WinFIMLogEvent $databaseRestart { $_.Message -match 'Completed filesystem baseline' } 'a complete baseline after database deletion' | Out-Null
+Wait-WinFIMLogEvent $databaseRestart 7780 { $_.Fields.Message -match 'Completed filesystem baseline' } 'a complete baseline after database deletion' | Out-Null
 
 Remove-Item -LiteralPath $offlineFile -Force -ErrorAction SilentlyContinue
 Write-Host 'Phase 4 snapshot smoke test passed.' -ForegroundColor Green

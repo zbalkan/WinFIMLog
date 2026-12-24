@@ -31,5 +31,6 @@ namespace WinFIMLog.FIM
         string ProcessName,
         DateTimeOffset SourceTimestamp,
         string? Username = null,
-        string? UserSid = null);
+        string? UserSid = null,
+        string? Image = null);
 }

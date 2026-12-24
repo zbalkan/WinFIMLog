@@ -22,8 +22,6 @@ namespace WinFIMLog.IO
                 Level(EventIdCatalog.EntryType(record.EventId, error)), EventSchemas.Values(record));
         }
 
-        public bool NeedsConfirmation(EventContract record) => true;
-
         /// <summary>Waits until the records can be read from the channel.</summary>
         /// <remarks>
         /// EventWrite reports success even when the Event Log service does not store the event, so

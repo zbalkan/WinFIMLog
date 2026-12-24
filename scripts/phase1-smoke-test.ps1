@@ -31,7 +31,7 @@ $name = 'WinFIMLogPhase1Smoke'
 # reg.exe exits before attribution enrichment, exercising the unavailable
 # short-lived-process path without suppressing the registry observation.
 $nativeRun = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
-$writer = Start-Process reg.exe -ArgumentList @('add', $nativeRun, '/v', $name, '/t', 'REG_SZ', '/d', 'cmd.exe /c exit', '/f') -Wait -PassThru -WindowStyle Hidden
+$writer = Start-Process reg.exe -ArgumentList @('add', $nativeRun, '/v', $name, '/t', 'REG_SZ', '/d', '"cmd.exe /c exit"', '/f') -Wait -PassThru -WindowStyle Hidden
 if ($writer.ExitCode -ne 0) { throw "Short-lived registry writer exited with $($writer.ExitCode)." }
 Start-Sleep -Milliseconds 750
 $child = "$nativeRun\WinFIMLogPhase1-$([Guid]::NewGuid().ToString('N'))"

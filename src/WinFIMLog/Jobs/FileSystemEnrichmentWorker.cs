@@ -11,8 +11,8 @@ namespace WinFIMLog.Jobs
 {
     internal sealed class FileSystemEnrichmentWorker : BackgroundService
     {
-        // Time for the flushed file events to arrive. It is spent once per batch, not per event.
-        private static readonly TimeSpan FlushDelay = TimeSpan.FromMilliseconds(100);
+        // The longest wait for attribution. It is spent at most once per batch, not per event.
+        private static readonly TimeSpan AttributionTimeout = TimeSpan.FromSeconds(3);
         private static readonly TimeSpan NormalizationWindow = TimeSpan.FromMilliseconds(75);
         private readonly FileSystemEventAttributionMonitor _attribution;
         private readonly FileSystemCaptureQueue _capture;
@@ -64,8 +64,7 @@ namespace WinFIMLog.Jobs
                     pending.Add(raw);
                 }
 
-                _attribution.Flush();
-                await Task.Delay(FlushDelay, CancellationToken.None);
+                await _attribution.CatchUpAsync(AttributionTimeout);
 
                 var succeeded = true;
                 foreach (var raw in FileSystemNotificationWindow.Normalize(pending))
@@ -76,7 +75,7 @@ namespace WinFIMLog.Jobs
                         continue;
                     }
 
-                    try { await EnrichAsync(raw, CancellationToken.None); }
+                    try { await EnrichAsync(raw); }
                     catch (Exception exception)
                     {
                         succeeded = false;
@@ -87,7 +86,7 @@ namespace WinFIMLog.Jobs
             }
         }
 
-        private async Task EnrichAsync(RawFileSystemNotification raw, CancellationToken cancellationToken)
+        private async Task EnrichAsync(RawFileSystemNotification raw)
         {
             var configuration = _settings.Capture();
             // Retain the namespace observation even if a short-lived object has vanished before
@@ -102,26 +101,21 @@ namespace WinFIMLog.Jobs
             change.OldPath = raw.OldPath;
             change.NewPath = raw.NewPath;
 
-            // Correlation waiting, hashing, ACL access and database reads all happen here, never
+            // Correlation, hashing, ACL access and database reads all happen here, never
             // on the native watcher callback thread.
-            for (var attempt = 0; attempt < 5; attempt++)
+            if (_attribution.TryGet(raw.FullPath, out var attribution))
             {
-                if (_attribution.TryGet(raw.FullPath, out var attribution))
-                {
-                    change.ProcessID = attribution.ProcessID;
-                    change.ProcessName = attribution.ProcessName;
-                    change.Image = attribution.Image;
-                    change.Username = attribution.Username;
-                    change.UserSID = attribution.UserSID;
-                    change.AttributionStatus = attribution.Status;
-                    change.AttributionMethod = "KernelETWProcessLifetime";
-                    change.AttributionConfidence = attribution.Status != AttributionStatus.Attributed ? "None"
-                        : attribution.IsChange ? "High" : "Low";
-                    change.AttributionSourceTimestamp = attribution.SourceTimestamp;
-                    change.AttributionMissingReason = attribution.MissingReason;
-                    break;
-                }
-                await Task.Delay(10, cancellationToken);
+                change.ProcessID = attribution.ProcessID;
+                change.ProcessName = attribution.ProcessName;
+                change.Image = attribution.Image;
+                change.Username = attribution.Username;
+                change.UserSID = attribution.UserSID;
+                change.AttributionStatus = attribution.Status;
+                change.AttributionMethod = "KernelETWProcessLifetime";
+                change.AttributionConfidence = attribution.Status != AttributionStatus.Attributed ? "None"
+                    : attribution.IsChange ? "High" : "Low";
+                change.AttributionSourceTimestamp = attribution.SourceTimestamp;
+                change.AttributionMissingReason = attribution.MissingReason;
             }
 
             if (change.AttributionStatus == AttributionStatus.Unattributed)

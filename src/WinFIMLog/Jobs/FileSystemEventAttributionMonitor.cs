@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
@@ -27,6 +28,7 @@ namespace WinFIMLog.Jobs
         // The kernel reports every open under this name, not only the creation of a file.
         private const string OpenOpcode = "Create";
         private const string LegacySessionNamePrefix = "WinFIMLog-FileIO-";
+        private static readonly TimeSpan FlushInterval = TimeSpan.FromMilliseconds(50);
         private static readonly TimeSpan AttributionLifetime = TimeSpan.FromSeconds(10);
 
         private readonly ConcurrentDictionary<string, Attribution> _attributions =
@@ -37,6 +39,7 @@ namespace WinFIMLog.Jobs
         private readonly int _serviceProcessId = Environment.ProcessId;
         private readonly Settings _settings;
         private readonly ManualResetEventSlim _started = new(false);
+        private volatile Marker? _marker;
         private TraceEventSession? _session;
         private Thread? _thread;
 
@@ -112,17 +115,47 @@ namespace WinFIMLog.Jobs
         private void EndProcess(ProcessTraceData data) =>
             _processes.End(data.ProcessID, new DateTimeOffset(data.TimeStamp));
 
-        /// <summary>Asks Windows to hand over the file events that it still holds in its buffers.</summary>
-        /// <remarks>Windows does this by itself only about once per second.</remarks>
-        internal void Flush()
+        /// <summary>Waits until every file event from before this call has been processed.</summary>
+        /// <remarks>
+        /// Windows holds events back for up to a second, and a busy host adds to that. No fixed delay
+        /// is right, so this opens a marker name and waits for the event of that open. The file does
+        /// not exist and is not created.
+        /// </remarks>
+        internal async Task CatchUpAsync(TimeSpan timeout)
         {
+            var session = _session;
+            if (session is null)
+            {
+                return;
+            }
+
+            var marker = new Marker($"attribution-marker-{Guid.NewGuid():N}");
+            _marker = marker;
             try
             {
-                _session?.Flush();
+                try
+                {
+                    using var handle = File.OpenHandle(
+                        Path.Combine(Path.GetDirectoryName(_settings.DatabasePath)!, marker.Name));
+                }
+                catch (IOException)
+                { /* Expected. Windows records the attempt. */ }
+
+                var waited = Stopwatch.StartNew();
+                while (!marker.Seen.Task.IsCompleted && waited.Elapsed < timeout)
+                {
+                    session.Flush();
+                    await Task.WhenAny(marker.Seen.Task, Task.Delay(FlushInterval));
+                }
             }
             catch (Exception exception)
             {
-                _logger.LogDebug(exception, "Could not flush the file attribution session.");
+                // Attribution is optional evidence. The finding itself must still be reported.
+                _logger.LogDebug(exception, "Could not wait for file attribution events.");
+            }
+            finally
+            {
+                _marker = null;
             }
         }
 
@@ -161,7 +194,18 @@ namespace WinFIMLog.Jobs
 
         private void Record(TraceEvent data)
         {
-            if (data.ProcessID <= 0 || data.ProcessID == _serviceProcessId ||
+            if (data.ProcessID == _serviceProcessId)
+            {
+                if (_marker is { } marker && data.PayloadByName("FileName") is string opened &&
+                    opened.EndsWith(marker.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    marker.Seen.TrySetResult();
+                }
+
+                return;
+            }
+
+            if (data.ProcessID <= 0 ||
                 !string.Equals(data.TaskName, "FileIO", StringComparison.OrdinalIgnoreCase) ||
                 !IsMutation(data.OpcodeName))
             {
@@ -258,6 +302,11 @@ namespace WinFIMLog.Jobs
                         activeSessionName);
                 }
             }
+        }
+
+        private sealed record Marker(string Name)
+        {
+            internal TaskCompletionSource Seen { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
         // TraceEventSource is already a synchronous, forward-only stream. Keeping its small

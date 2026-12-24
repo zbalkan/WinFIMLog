@@ -23,9 +23,6 @@
             <logging>
               <maxSize>134217728</maxSize>
             </logging>
-            <publishing>
-              <latency>1000</latency>
-            </publishing>
           </channel>
         </channels>
         <templates>

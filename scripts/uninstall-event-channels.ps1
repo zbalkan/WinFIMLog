@@ -15,14 +15,10 @@ if ((& wevtutil.exe ep) -contains 'WinFIMLog-Monitor') {
     & wevtutil.exe um (Join-Path $PSScriptRoot 'WinFIMLog.man')
     if ($LASTEXITCODE) { throw "Could not unregister the event provider: $LASTEXITCODE" }
 }
-# Removing a log keeps its file, and the Event Log service closes the file only after a moment.
-foreach ($name in 'WinFIMLog.evtx', 'WinFIMLog%4Operational.evtx') {
-    $file = Join-Path $env:SystemRoot "System32\winevt\Logs\$name"
-    for ($attempt = 1; Test-Path -LiteralPath $file; $attempt++) {
-        try { Remove-Item -LiteralPath $file -Force }
-        catch {
-            if ($attempt -ge 20) { throw }
-            Start-Sleep -Milliseconds 500
-        }
-    }
+# Unregistering keeps the channel's file. The Event Log service may hold it open, which must not
+# stop the uninstall.
+$file = Join-Path $env:SystemRoot 'System32\winevt\Logs\WinFIMLog%4Operational.evtx'
+for ($attempt = 1; $attempt -le 20 -and (Test-Path -LiteralPath $file); $attempt++) {
+    try { Remove-Item -LiteralPath $file -Force }
+    catch { Start-Sleep -Milliseconds 500 }
 }

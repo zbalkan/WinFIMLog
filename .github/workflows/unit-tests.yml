@@ -126,10 +126,11 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          ./publish/WinFIMLog.exe uninstall
+          ./publish/WinFIMLog.exe uninstall --remove-files
           if ($LASTEXITCODE) { throw "Uninstall failed: $LASTEXITCODE" }
           $left = @((wevtutil el) + (wevtutil ep) | Where-Object { $_ -like '*WinFIMLog*' })
           $left += @(Get-ChildItem "$env:SystemRoot\System32\winevt\Logs\*WinFIMLog*" | ForEach-Object Name)
           if (Get-Service WinFIMLog -ErrorAction SilentlyContinue) { $left += 'service WinFIMLog' }
+          if (Test-Path "$env:ProgramFiles\WinFIMLog") { $left += 'installation directory' }
           if ($left) { throw "Left behind: $($left -join ', ')" }
           exit 0

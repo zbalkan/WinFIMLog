@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using WinFIMLog.Integrity;
 
 namespace WinFIMLog
@@ -192,41 +191,21 @@ namespace WinFIMLog
         /// </remarks>
         private static void StopService()
         {
-            using var process = FindServiceProcess();
             RunSc("stop", ServiceName);
-            if (process is not null && !process.WaitForExit(StopTimeout))
-            {
-                throw new TimeoutException($"The {ServiceName} process {process.Id} did not end within {StopTimeout.TotalSeconds} seconds.");
-            }
-        }
 
-        /// <summary>Returns the running service process, or null when the service is stopped or missing.</summary>
-        private static Process? FindServiceProcess()
-        {
-            var result = RunProcess("sc.exe", "queryex", ServiceName);
-            if (ParseProcessId(result.Output) is not { } processId)
+            // The service manager no longer knows the process of a stopped service, so it is found by
+            // name. Services run in session 0.
+            var name = Path.GetFileNameWithoutExtension(GetCurrentExecutablePath());
+            foreach (var process in Process.GetProcessesByName(name))
             {
-                return null;
+                using (process)
+                {
+                    if (process.Id != Environment.ProcessId && process.SessionId == 0 && !process.WaitForExit(StopTimeout))
+                    {
+                        throw new TimeoutException($"The {ServiceName} process {process.Id} did not end within {StopTimeout.TotalSeconds} seconds.");
+                    }
+                }
             }
-
-            try
-            {
-                var process = Process.GetProcessById(processId);
-                // Opening the handle now keeps the ID from being reused before the wait.
-                _ = process.SafeHandle;
-                return process;
-            }
-            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-            {
-                return null;
-            }
-        }
-
-        /// <summary>Reads the process ID from the output of sc.exe queryex. A stopped service has ID 0.</summary>
-        internal static int? ParseProcessId(string queryOutput)
-        {
-            var match = Regex.Match(queryOutput, @"^\s*PID\s*:\s*(\d+)\s*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
-            return match.Success && int.TryParse(match.Groups[1].Value, out var processId) && processId != 0 ? processId : null;
         }
 
         private static void Uninstall(string[] args)

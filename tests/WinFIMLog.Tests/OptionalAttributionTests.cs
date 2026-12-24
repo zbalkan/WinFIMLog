@@ -149,4 +149,16 @@ public sealed class OptionalAttributionTests
     [DataRow(@"C:\Windows\System32\cmd.exe", "", false)]
     public void Image_of_a_reused_process_id_is_not_attributed(string path, string processName, bool expected) =>
         Assert.AreEqual(expected, Jobs.FileSystemEventAttributionMonitor.IsImageOf(path, processName));
+
+    [TestMethod]
+    public void Security_event_id_is_stable_and_differs_after_the_log_was_cleared()
+    {
+        var before = new DateTime(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc);
+
+        var evidence = SecurityAuditAttributionService.EvidenceId(before, 1);
+
+        Assert.AreEqual(evidence, SecurityAuditAttributionService.EvidenceId(before.ToLocalTime(), 1));
+        Assert.AreNotEqual(evidence, SecurityAuditAttributionService.EvidenceId(before.AddHours(1), 1));
+        Assert.AreNotEqual(evidence, SecurityAuditAttributionService.EvidenceId(before, 2));
+    }
 }

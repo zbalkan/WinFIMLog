@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Field names, event IDs and event versions are the public contract for SIEM rules.
+  Field order must match EventSchemas in the service. Message text may change freely.
+-->
+<instrumentationManifest xmlns="http://schemas.microsoft.com/win/2004/08/events"
+                         xmlns:win="http://manifests.microsoft.com/win/2004/08/windows/events"
+                         xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <instrumentation>
+    <events>
+      <provider name="WinFIMLog-Monitor" guid="{6B0C1F3E-6C0F-4F0B-9D0B-6D7E0B6B7A51}" symbol="WinFIMLogMonitor"
+                resourceFileName="WinFIMLog.EventProvider.dll" messageFileName="WinFIMLog.EventProvider.dll"
+                message="$(string.Provider)">
+        <channels>
+          <!--
+            Custom isolation gives the channel its own session, because the write permission is
+            enforced only then. Writers: SYSTEM and the service SID (S-1-5-80-...).
+            Readers: Administrators and Event Log Readers.
+          -->
+          <channel chid="Operational" name="WinFIMLog/Operational" type="Operational" value="16" enabled="true"
+                   isolation="Custom"
+                   access="O:BAG:SYD:(A;;0x2;;;S-1-5-80-977063187-1178090165-2063590980-3507260357-1732922132)(A;;0xf0007;;;SY)(A;;0x1;;;BA)(A;;0x1;;;S-1-5-32-573)">
+            <logging>
+              <maxSize>134217728</maxSize>
+            </logging>
+            <publishing>
+              <bufferSize>128</bufferSize>
+              <latency>1000</latency>
+            </publishing>
+          </channel>
+        </channels>
+        <templates>
+          <template tid="RegistryFinding">
+            <data name="occurredAt" inType="win:UnicodeString" />
+            <data name="recordId" inType="win:UnicodeString" />
+            <data name="scopeHash" inType="win:UnicodeString" />
+            <data name="category" inType="win:UnicodeString" />
+            <data name="operation" inType="win:UnicodeString" />
+            <data name="key" inType="win:UnicodeString" />
+            <data name="hive" inType="win:UnicodeString" />
+            <data name="valueName" inType="win:UnicodeString" />
+            <data name="valueData" inType="win:UnicodeString" />
+            <data name="evidenceStatus" inType="win:UnicodeString" />
+            <data name="evidenceMissingReason" inType="win:UnicodeString" />
+            <data name="currentAcl" inType="win:UnicodeString" />
+            <data name="previousAcl" inType="win:UnicodeString" />
+            <data name="attributionStatus" inType="win:UnicodeString" />
+            <data name="attributionMethod" inType="win:UnicodeString" />
+            <data name="attributionConfidence" inType="win:UnicodeString" />
+            <data name="attributionSourceTimestamp" inType="win:UnicodeString" />
+            <data name="attributionMissingReason" inType="win:UnicodeString" />
+            <data name="processId" inType="win:UnicodeString" />
+            <data name="processName" inType="win:UnicodeString" />
+            <data name="userSid" inType="win:UnicodeString" />
+            <data name="username" inType="win:UnicodeString" />
+          </template>
+        </templates>
+        <events>
+          <event value="7786" version="1" symbol="RegistryCreated" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Registry.Created)" />
+          <event value="7787" version="1" symbol="RegistryChanged" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Registry.Changed)" />
+          <event value="7788" version="1" symbol="RegistryDeleted" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Registry.Deleted)" />
+        </events>
+      </provider>
+    </events>
+  </instrumentation>
+  <localization>
+    <resources culture="en-US">
+      <stringTable>
+        <string id="Provider" value="WinFIMLog file and registry integrity monitoring" />
+        <string id="Registry.Created" value="Registry created: %6 (user: %22, process: %20, PID: %19)" />
+        <string id="Registry.Changed" value="Registry modified: %6 (user: %22, process: %20, PID: %19)" />
+        <string id="Registry.Deleted" value="Registry deleted: %6 (user: %22, process: %20, PID: %19)" />
+      </stringTable>
+    </resources>
+  </localization>
+</instrumentationManifest>

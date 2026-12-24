@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Resource-only library: it holds the compiled event manifest and message table, no code. -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+        <NoWin32Manifest>true</NoWin32Manifest>
+        <DebugType>none</DebugType>
+        <GenerateDependencyFile>false</GenerateDependencyFile>
+        <OutputPath>bin\$(Configuration)\</OutputPath>
+        <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+        <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <None Include="WinFIMLog.man" />
+    </ItemGroup>
+
+    <Target Name="CompileEventManifest" BeforeTargets="CoreCompile" Condition="'$(OS)' == 'Windows_NT'">
+        <ItemGroup>
+            <_ManifestCompiler Include="$(MSBuildProgramFiles32)\Windows Kits\10\bin\10.*\x64\mc.exe" />
+        </ItemGroup>
+        <PropertyGroup>
+            <!-- Batching assigns each match in turn, so the highest SDK version is kept. -->
+            <_ManifestCompilerDirectory>%(_ManifestCompiler.RootDir)%(_ManifestCompiler.Directory)</_ManifestCompilerDirectory>
+            <_ManifestOutput>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)manifest</_ManifestOutput>
+            <Win32Resource>$(_ManifestOutput)\WinFIMLog.res</Win32Resource>
+        </PropertyGroup>
+        <Error Condition="'$(_ManifestCompilerDirectory)' == ''" Text="The Windows SDK is required to compile WinFIMLog.man (mc.exe was not found)." />
+        <MakeDir Directories="$(_ManifestOutput)" />
+        <Exec Command="&quot;$(_ManifestCompilerDirectory)mc.exe&quot; -um -h &quot;$(_ManifestOutput)&quot; -r &quot;$(_ManifestOutput)&quot; -z WinFIMLog WinFIMLog.man" WorkingDirectory="$(MSBuildProjectDirectory)" />
+        <Exec Command="&quot;$(_ManifestCompilerDirectory)rc.exe&quot; /nologo /fo WinFIMLog.res WinFIMLog.rc" WorkingDirectory="$(_ManifestOutput)" />
+    </Target>
+</Project>

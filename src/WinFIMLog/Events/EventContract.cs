@@ -69,6 +69,27 @@ namespace WinFIMLog.Events
             }
         }
 
+        /// <summary>Renders one value for a named event field. A missing value is empty.</summary>
+        internal static string FormatValue(object? value)
+        {
+            if (value is null)
+            {
+                return string.Empty;
+            }
+
+            Span<char> initialBuffer = stackalloc char[256];
+            var buffer = new PooledCharBuffer(initialBuffer);
+            try
+            {
+                AppendValue(ref buffer, value);
+                return buffer.ToString();
+            }
+            finally
+            {
+                buffer.Dispose();
+            }
+        }
+
         private static void AppendField(ref PooledCharBuffer buffer, ReadOnlySpan<char> name, object? value, bool hasPrevious)
         {
             if (hasPrevious)

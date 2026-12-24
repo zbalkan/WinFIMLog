@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.ServiceProcess;
 using WinFIMLog.Integrity;
+using WinFIMLog.IO;
 
 namespace WinFIMLog
 {
@@ -123,6 +124,7 @@ namespace WinFIMLog
             RunSc("description", ServiceName, Description);
             RunSc("failure", ServiceName, "reset=", "86400", "actions=", "restart/60000/restart/60000/restart/60000");
             RunPowerShell(Path.Combine(installDirectory, "install-event-channels.ps1"));
+            EventProviderAccess.Restrict();
 
             if (startService)
             {
@@ -219,6 +221,8 @@ namespace WinFIMLog
                 {
                     RunPowerShell(removalScript);
                 }
+
+                EventProviderAccess.Remove();
 
                 RunSc("delete", ServiceName);
             }

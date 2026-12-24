@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.ServiceProcess;
 using WinFIMLog.Integrity;
 
 namespace WinFIMLog
@@ -147,6 +146,9 @@ namespace WinFIMLog
             {
                 throw new InvalidOperationException($"Event channel configuration failed with exit code {result.ExitCode}.{Environment.NewLine}{result.Output}");
             }
+
+            // Shows warnings, such as a log file that could not be deleted.
+            Console.Write(result.Output);
         }
 
         private static ProcessResult RunProcess(string fileName, params string[] arguments)
@@ -182,16 +184,28 @@ namespace WinFIMLog
             return result.ExitCode == 0;
         }
 
-        /// <summary>Stops the service and waits until its process no longer uses its files and log.</summary>
+        /// <summary>Stops the service and waits until its process has ended.</summary>
         /// <remarks>
-        /// sc.exe returns as soon as the stop is pending. Continuing then would copy over a running
-        /// executable during an upgrade, or remove the Event Log while events are still draining.
+        /// sc.exe returns as soon as the stop is pending, and Windows can report the service as stopped
+        /// while its process still ends. Until then the process uses the files that an upgrade replaces.
         /// </remarks>
         private static void StopService()
         {
             RunSc("stop", ServiceName);
-            using var service = new ServiceController(ServiceName);
-            service.WaitForStatus(ServiceControllerStatus.Stopped, StopTimeout);
+
+            // The service manager no longer knows the process of a stopped service, so it is found by
+            // name. Services run in session 0.
+            var name = Path.GetFileNameWithoutExtension(GetCurrentExecutablePath());
+            foreach (var process in Process.GetProcessesByName(name))
+            {
+                using (process)
+                {
+                    if (process.Id != Environment.ProcessId && process.SessionId == 0 && !process.WaitForExit(StopTimeout))
+                    {
+                        throw new TimeoutException($"The {ServiceName} process {process.Id} did not end within {StopTimeout.TotalSeconds} seconds.");
+                    }
+                }
+            }
         }
 
         private static void Uninstall(string[] args)

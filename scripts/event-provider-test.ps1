@@ -23,10 +23,20 @@ function Wait-RegistryEvent([string]$ValueName, [scriptblock]$Between = {}) {
     }
     throw "No 7787 event arrived for value '$ValueName'."
 }
+function Wait-FileEvent([string]$Path, [int]$Id, [datetime]$After = [datetime]::Now.AddMinutes(-1)) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    do {
+        $found = Get-WinFIMLogEvent -StartTime $After -Id $Id | Where-Object { $_.Fields.TargetFilename -eq $Path } | Select-Object -First 1
+        if ($found) { return $found }
+        Start-Sleep -Seconds 1
+    } while ((Get-Date) -lt $deadline)
+    throw "No $Id event arrived for '$Path'."
+}
 function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { throw "FAILED: $Message" }; Write-Host "ok: $Message" }
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
 $createdRun = $false
+$marker = $null
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -55,6 +65,25 @@ try {
     $hostile = Get-WinFIMLogFields (Wait-RegistryEvent $names[1])
     Assert ($hostile.Details.StartsWith('x\u000AUsername: SYSTEM') -and $hostile.Details.EndsWith(']')) 'line break is escaped and oversized data is marked as truncated'
     Assert ($hostile.ProcessId -match '^\d+$') 'fields after hostile data keep their position'
+
+    # Windows can send attribute and size notifications when a program first opens a compressed system
+    # file. Nothing has changed then, so nothing may be reported. The marker is written after the
+    # files were opened, so its event shows that their notifications have been handled.
+    $system = Join-Path $env:SystemRoot 'System32'
+    $opened = @(Get-ChildItem $system -File -Filter *.dll | Get-Random -Count 300 | ForEach-Object FullName)
+    $openedAt = Get-Date
+    foreach ($path in $opened) { try { [IO.File]::Open($path, 'Open', 'Read', 'ReadWrite,Delete').Dispose() } catch { } }
+    $marker = Join-Path $system "winfimlog-marker-$([Guid]::NewGuid().ToString('N')).txt"
+    [IO.File]::WriteAllText($marker, 'marker')
+    [void](Wait-FileEvent $marker 7776)
+    $false7777 = @(Get-WinFIMLogEvent -StartTime $openedAt -Id 7777 | Where-Object { $_.Fields.TargetFilename -in $opened })
+    Write-Host "Reported although only opened: $($false7777.Count) of $($opened.Count)"
+
+    $hiddenAt = Get-Date
+    [IO.File]::SetAttributes($marker, 'Hidden')
+    $hidden = try { Wait-FileEvent $marker 7777 $hiddenAt } catch { $null }
+    Assert ([bool]$hidden) 'hiding a file is reported as a change'
+    Assert (-not $false7777) 'opening an unchanged system file is not reported as a change'
 
     # Windows drops an event that is too large without telling the writer, and the outbox would then
     # retry it forever. The service cuts each value at MaximumValueLength. No template has more than
@@ -125,5 +154,6 @@ finally {
     foreach ($name in $names) { Remove-ItemProperty $run $name -ErrorAction SilentlyContinue }
     # Another program may have used the key in the meantime.
     $key = Get-Item $run -ErrorAction SilentlyContinue
+    if ($marker) { Remove-Item $marker -Force -ErrorAction SilentlyContinue }
     if ($createdRun -and $key -and -not $key.ValueCount -and -not $key.SubKeyCount) { Remove-Item $run -ErrorAction SilentlyContinue }
 }

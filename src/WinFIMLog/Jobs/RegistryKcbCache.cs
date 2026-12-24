@@ -6,10 +6,9 @@ namespace WinFIMLog.Jobs
 {
     internal sealed class RegistryKcbCache
     {
-        // The cache is seeded with every open key on the host, so the bound must exceed that number.
         private const int DefaultCapacity = 131_072;
 
-        private readonly int _capacity;
+        private int _capacity;
         private readonly Dictionary<ulong, string> _entries = [];
         private readonly Lock _lock = new();
 
@@ -34,6 +33,20 @@ namespace WinFIMLog.Jobs
                 lock (_lock)
                 {
                     _entries.Remove(handle);
+                }
+            }
+        }
+
+        /// <summary>Adds every key that is open on the host and raises the bound if it is too small for them.</summary>
+        public void Seed(IReadOnlyCollection<KeyValuePair<ulong, string>> openKeys)
+        {
+            lock (_lock)
+            {
+                // Twice the number of open keys leaves room for keys that are opened later.
+                _capacity = Math.Max(_capacity, checked(openKeys.Count * 2));
+                foreach (var (handle, path) in openKeys)
+                {
+                    Update(handle, path);
                 }
             }
         }

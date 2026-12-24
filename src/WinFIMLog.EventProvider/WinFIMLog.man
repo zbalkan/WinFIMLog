@@ -24,7 +24,6 @@
               <maxSize>134217728</maxSize>
             </logging>
             <publishing>
-              <bufferSize>128</bufferSize>
               <latency>1000</latency>
             </publishing>
           </channel>

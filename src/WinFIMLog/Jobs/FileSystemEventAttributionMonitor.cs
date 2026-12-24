@@ -91,6 +91,10 @@ namespace WinFIMLog.Jobs
             return false;
         }
 
+        /// <summary>Whether a path belongs to the program named in a kernel event, which can be cut short.</summary>
+        internal static bool IsImageOf(string path, string? processName) => !string.IsNullOrEmpty(processName) &&
+            path.AsSpan(path.LastIndexOf('\\') + 1).StartsWith(processName, StringComparison.OrdinalIgnoreCase);
+
         private static bool IsMutation(string opcodeName) => opcodeName is
             "Create" or "Write" or "Delete" or "Rename" or "SetInfo" or "SetInformation";
 
@@ -196,9 +200,17 @@ namespace WinFIMLog.Jobs
 
             string? username = null;
             string? sid = null;
-            var image = NativeMethods.GetProcessImagePath(data.ProcessID);
+            string? image = null;
             try
             {
+                // The process can end before its event arrives, and Windows can reuse its ID.
+                var current = NativeMethods.GetProcessImagePath(data.ProcessID);
+                if (current is not null && !IsImageOf(current, data.ProcessName))
+                {
+                    throw new InvalidOperationException("The process ID belongs to another program.");
+                }
+
+                image = current;
                 using var process = Process.GetProcessById(data.ProcessID);
                 var user = SidUserInfoCache.Get(process);
                 username = user.Username;

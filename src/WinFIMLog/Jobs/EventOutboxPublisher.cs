@@ -15,10 +15,13 @@ namespace WinFIMLog.Jobs
         IEventRecordWriter writer,
         ILogger<EventOutboxPublisher> logger) : BackgroundService
     {
+        private static readonly TimeSpan DatabaseRetryDelay = TimeSpan.FromSeconds(5);
+
         internal bool PublishReady()
         {
             var worked = false;
             var unconfirmed = new List<EventOutboxRecord>();
+            var started = DateTimeOffset.UtcNow;
             foreach (var item in outbox.Ready(DateTimeOffset.UtcNow))
             {
                 worked = true;
@@ -41,12 +44,12 @@ namespace WinFIMLog.Jobs
                 }
             }
 
-            Confirm(unconfirmed);
+            Confirm(unconfirmed, started);
             return worked;
         }
 
         // Confirmation is batched because an event becomes readable only after the session flushes.
-        private void Confirm(List<EventOutboxRecord> items)
+        private void Confirm(List<EventOutboxRecord> items, DateTimeOffset writtenSince)
         {
             if (items.Count == 0)
             {
@@ -57,7 +60,7 @@ namespace WinFIMLog.Jobs
             Exception failure = new IOException("The event was written but is not in the Event Log.");
             try
             {
-                recorded = writer.FindRecorded(items.ConvertAll(item => item.Id));
+                recorded = writer.FindRecorded(items.ConvertAll(item => item.Id), writtenSince);
             }
             catch (Exception exception)
             {
@@ -66,13 +69,19 @@ namespace WinFIMLog.Jobs
 
             foreach (var item in items)
             {
-                if (recorded.Contains(item.Id))
+                if (!recorded.Contains(item.Id))
+                {
+                    Fail(item, failure);
+                    continue;
+                }
+
+                try
                 {
                     outbox.Delivered(item);
                 }
-                else
+                catch (Exception exception)
                 {
-                    Fail(item, failure);
+                    Fail(item, exception);
                 }
             }
         }
@@ -89,11 +98,18 @@ namespace WinFIMLog.Jobs
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                var worked = PublishReady();
-                if (!worked)
+                var delay = DatabaseRetryDelay;
+                try
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(250), stoppingToken);
+                    delay = PublishReady() ? TimeSpan.Zero : TimeSpan.FromMilliseconds(250);
                 }
+                catch (Exception exception)
+                {
+                    // An exception that leaves this method stops the whole service.
+                    logger.LogError(exception, "The event outbox could not be read or updated");
+                }
+
+                await Task.Delay(delay, stoppingToken);
             }
         }
     }

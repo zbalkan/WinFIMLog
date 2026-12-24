@@ -1,6 +1,6 @@
 #Requires -RunAsAdministrator
 $ErrorActionPreference = 'Stop'
-$source = 'WinFIMLog'
+. (Join-Path $PSScriptRoot 'WinFIMLogEvents.ps1')
 $start = Get-Date
 $policy = 'HKLM:\SOFTWARE\Policies\WinFIMLog'
 $preference = 'HKLM:\SOFTWARE\WinFIMLog'
@@ -30,7 +30,7 @@ $name = 'WinFIMLogPhase1Smoke'
 # reg.exe exits before attribution enrichment, exercising the unavailable
 # short-lived-process path without suppressing the registry observation.
 $nativeRun = 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run'
-$writer = Start-Process reg.exe -ArgumentList @('add', $nativeRun, '/v', $name, '/t', 'REG_SZ', '/d', 'cmd.exe /c exit', '/f') -Wait -PassThru -WindowStyle Hidden
+$writer = Start-Process reg.exe -ArgumentList @('add', $nativeRun, '/v', $name, '/t', 'REG_SZ', '/d', '"cmd.exe /c exit"', '/f') -Wait -PassThru -WindowStyle Hidden
 if ($writer.ExitCode -ne 0) { throw "Short-lived registry writer exited with $($writer.ExitCode)." }
 Start-Sleep -Milliseconds 750
 $child = "$nativeRun\WinFIMLogPhase1-$([Guid]::NewGuid().ToString('N'))"
@@ -43,31 +43,22 @@ Start-Sleep -Milliseconds 750
 if ($LASTEXITCODE) { throw "Registry key deletion exited with $LASTEXITCODE." }
 Start-Sleep -Seconds 3
 Remove-ItemProperty -Path $run -Name $name -ErrorAction SilentlyContinue
-$events = Get-WinEvent -FilterHashtable @{ LogName='WinFIMLog'; ProviderName=$source; StartTime=$start } |
-  Where-Object Id -in 7776,7777,7778,7786,7787,7788
+$events = @(Get-WinFIMLogEvent -StartTime $start -Id 7776,7777,7778,7786,7787,7788)
 $events | Select-Object TimeCreated, Id, Message | Format-Table -Wrap
 $found = @($events.Id | Sort-Object -Unique)
 $missing = @(7776,7777,7778,7786,7787,7788 | Where-Object { $_ -notin $found })
 if ($missing.Count) { throw "Phase 1 smoke test missed event IDs: $($missing -join ', '). Verify the smoke directory and HKCU Run key are monitored." }
-$expectedTypes = @{ 7776='FileSystemFinding'; 7777='FileSystemFinding'; 7778='FileSystemFinding'; 7786='RegistryFinding'; 7787='RegistryFinding'; 7788='RegistryFinding' }
-$records = @()
-foreach ($event in $events) {
-  try { $record = $event.Message | ConvertFrom-Json }
-  catch { throw "Event $($event.Id) was written, but its message is not a structured EventContract: $($_.Exception.Message)" }
-  if ($record.eventId -ne $event.Id) {
-    throw "Event Log ID $($event.Id) does not match envelope eventId $($record.eventId)."
-  }
-  if ($record.recordType -ne $expectedTypes[$event.Id]) {
-    throw "Event $($event.Id) used record type '$($record.recordType)' instead of '$($expectedTypes[$event.Id])'."
-  }
-  $records += $record
+foreach ($record in $events) {
+  $object = if ($record.Id -lt 7780) { $record.Fields.TargetFilename } else { $record.Fields.TargetObject }
+  if (-not $object -or -not $record.Fields.RecordId -or $record.Version -ne 1) { throw "Event $($record.Id) does not follow the version 1 contract." }
+  if (-not $record.Message.Contains($object)) { throw "The readable text of event $($record.Id) does not name the changed object." }
 }
-$renameRecord = $records | Where-Object { $_.eventId -eq 7777 -and $_.fields.operation -eq 'RenamedOrMoved' -and $_.fields.oldPath -eq $file -and $_.fields.newPath -eq $renamed -and $_.fields.renameCorrelationMethod -eq 'RuntimeAdjacentBufferPair' -and $_.fields.renameCorrelationConfidence -eq 'Low' } | Select-Object -First 1
-if (-not $renameRecord) { throw 'The filesystem rename/move did not retain its old and new paths in event 7777.' }
-$copyRecord = $records | Where-Object { $_.eventId -eq 7776 -and $_.fields.path -eq $copy -and $_.fields.operation -eq 'Created' } | Select-Object -First 1
-if (-not $copyRecord) { throw 'The copied destination was not written as filesystem creation event 7776.' }
-$aclRecord = $records | Where-Object { $_.eventId -eq 7777 -and $_.fields.path -eq $renamed -and $_.fields.currentAcl -and $_.fields.currentAcl -ne $_.fields.previousAcl } | Select-Object -First 1
-if (-not $aclRecord) { throw 'The ACL-only modification was not written with current and previous ACL evidence.' }
-$deleteRecord = $records | Where-Object { $_.eventId -eq 7778 -and $_.fields.path -eq $copy -and $_.fields.objectType -eq 'File' -and $null -ne $_.fields.previousSizeBytes } | Select-Object -First 1
-if (-not $deleteRecord) { throw 'The deletion did not recover file type and size from the previous projection.' }
+$rename = $events | Where-Object { $_.Id -eq 7777 -and $_.Fields.Operation -eq 'RenamedOrMoved' -and $_.Fields.PreviousFilename -eq $file -and $_.Fields.TargetFilename -eq $renamed -and $_.Fields.RenameCorrelationMethod -eq 'RuntimeAdjacentBufferPair' -and $_.Fields.RenameCorrelationConfidence -eq 'Low' }
+if (-not $rename) { throw 'The filesystem rename/move did not retain its old and new paths in event 7777.' }
+$created = $events | Where-Object { $_.Id -eq 7776 -and $_.Fields.TargetFilename -eq $copy -and $_.Fields.Operation -eq 'Created' }
+if (-not $created) { throw 'The copied destination was not written as filesystem creation event 7776.' }
+$acl = $events | Where-Object { $_.Id -eq 7777 -and $_.Fields.TargetFilename -eq $renamed -and $_.Fields.CurrentAcl -and $_.Fields.CurrentAcl -ne $_.Fields.PreviousAcl }
+if (-not $acl) { throw 'The ACL-only modification was not written with current and previous ACL evidence.' }
+$deleted = $events | Where-Object { $_.Id -eq 7778 -and $_.Fields.TargetFilename -eq $copy -and $_.Fields.ObjectType -eq 'File' -and $_.Fields.PreviousSizeBytes }
+if (-not $deleted) { throw 'The deletion did not recover file type and size from the previous projection.' }
 Write-Host 'Phase 1 smoke test passed.' -ForegroundColor Green

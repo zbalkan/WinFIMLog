@@ -124,7 +124,7 @@ public sealed class EventOutboxTests
         Assert.AreEqual((ushort)7777, stored.EventId);
         Assert.AreEqual("FileSystemFinding", stored.RecordType);
         Assert.AreEqual("scope", stored.ScopeHash);
-        Assert.AreEqual("C:\\evidence.txt", stored.Fields["path"]);
+        Assert.AreEqual("C:\\evidence.txt", stored.Fields["TargetFilename"]);
     }
 
     [TestMethod]
@@ -132,15 +132,13 @@ public sealed class EventOutboxTests
     {
         const string acl = "Owner: BUILTIN\\Administrators; PrimaryGroup: None; AceCount: 0";
         var record = EventContract.Create(7777, "FileSystemFinding", "acl", "scope",
-            new Dictionary<string, object?> { ["previousAcl"] = acl });
+            new Dictionary<string, object?> { ["PreviousAcl"] = acl });
         outbox.Enqueue(record);
 
         var stored = context.EventOutbox.FindById(new BsonValue("acl"));
-        Assert.IsInstanceOfType<string>(stored.Fields["previousAcl"]);
+        Assert.IsInstanceOfType<string>(stored.Fields["PreviousAcl"]);
 
-        var message = stored.ToEventContract().FormatEventLogMessage();
-        Assert.Contains($"Previous Acl: {acl}", message);
-        Assert.IsFalse(message.Contains('{'));
+        Assert.Contains(acl, EventSchemas.Values(stored.ToEventContract()));
     }
 
     [TestMethod]
@@ -181,7 +179,7 @@ public sealed class EventOutboxTests
     }
 
     private static EventContract Record(string id) => EventContract.Create(7777, "FileSystemFinding", id,
-        "scope", new Dictionary<string, object?> { ["path"] = "C:\\evidence.txt" });
+        "scope", new Dictionary<string, object?> { ["TargetFilename"] = "C:\\evidence.txt" });
 
     private sealed class FailOnceWriter : IEventRecordWriter
     {
@@ -193,6 +191,8 @@ public sealed class EventOutboxTests
             RecordIds.Add(record.RecordId);
             if (fail) { fail = false; throw new IOException("fault injection"); }
         }
+
+        public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds) => recordIds.ToHashSet();
     }
 
     private sealed class RecordingLogger<T> : ILogger<T>

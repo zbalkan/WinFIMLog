@@ -116,6 +116,17 @@ namespace WinFIMLog.IO
             Append(characters[..written]);
         }
 
+        public void AppendHex(ushort value)
+        {
+            Span<char> characters = stackalloc char[4];
+            if (!value.TryFormat(characters, out var written, "X4", CultureInfo.InvariantCulture))
+            {
+                throw new InvalidOperationException("The hexadecimal value did not fit in the stack buffer.");
+            }
+
+            Append(characters[..written]);
+        }
+
         public override string ToString() => new(buffer[..length]);
 
         public void Dispose()

@@ -49,6 +49,9 @@ namespace WinFIMLog.FIM
 
         public string Id { get; set; }
 
+        /// <summary>Full path of the process executable, or null when Windows does not disclose it.</summary>
+        public string? Image { get; set; }
+
         public int? ProcessID { get; set; }
 
         public string? ProcessName { get; set; }

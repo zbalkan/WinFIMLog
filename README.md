@@ -210,18 +210,29 @@ For ease of use, an ADMX file is created. So, the monitored paths, excluded path
 
 ### Event Logs
 
+All events are in `Applications and Services Logs > DeltaZulu-WinFIMLog-Monitor > Operational` and have named fields. See the [event contract](docs/adr/0012-event-contract.md) for the fields and [SIEM integration](docs/adr/0017-siem-integration.md) for collection.
+
 Event logs IDs are taken from [WINFIM.NET](https://github.com/redblueteam/WinFIM.NET). Thanks [redblueteam](https://github.com/redblueteam) for inspiration.
 
 | Event ID | Description |
 |----------|-------------|
-| 7770 | An exception occurred |
+| 7770 | Service error |
+| 7771 | Service warning |
 | 7776 | File / Directory creation |
-| 7777 | File modification |
+| 7777 | File modification, rename or move |
 | 7778 | File / Directory deletion |
 | 7786 | Registry key creation |
 | 7787 | Registry key/value modification |
 | 7788 | Registry key deletion |
-| 7780 | Other events (heartbeat checks in every 60 seconds, service start and stop, etc.) |
+| 7780 | Other service messages (start and stop, etc.) |
+| 7790 | Health heartbeat, every 60 seconds by default |
+| 7791 | Coverage gap |
+| 7792 | Monitoring source recovered |
+| 7793 | Sink failure |
+| 7794 | Monitoring scope changed |
+| 7795 | Difference found by a baseline comparison |
+| 7797 | Security audit attribution (optional) |
+| 7798 | TPM baseline integrity unavailable |
 
 ## Installation
 
@@ -260,6 +271,10 @@ The default install directory is `%ProgramFiles%\WinFIMLog`. Override it when ne
 .\publish\win-x64\WinFIMLog.exe install --install-dir 'C:\Program Files\WinFIMLog'
 ```
 
+### Upgrade from a build before 1.0
+
+Version 1.0 replaces the classic `WinFIMLog` event log. The upgrade keeps the old log and its events, but nothing new is written to it. Records still waiting in the old format cannot be delivered, so let the old service finish delivery first, or delete `%ProgramData%\FIM\fim.db` while the service is stopped to start with a new baseline. Point the SIEM to the new channel.
+
 ### Uninstall
 
 Run the self-installer from an elevated PowerShell prompt to stop and delete the service:
@@ -276,7 +291,7 @@ Add `--remove-files` to remove the installed application directory as well. If y
 
 ## Development
 
-You need .NET 10 for the service. Version metadata is centralized in `Directory.Build.props`, and the `Publish WinFIMLog release` GitHub Actions workflow reads that version to tag and package a win-x64 release asset. The installer is built into the service executable and does not require WiX Toolset or the legacy .NET Framework feature set.
+You need .NET 10 for the service. Version metadata is centralized in `Directory.Build.props`, and the `Publish WinFIMLog release` GitHub Actions workflow reads that version to tag and package a win-x64 release asset. Building the event provider needs the Windows SDK (`mc.exe` and `rc.exe`). The installer is built into the service executable and does not require WiX Toolset or the legacy .NET Framework feature set.
 
 `NtfsReader` is tracked as a Git submodule. Clone WinFIMLog with the submodule populated, or initialize it before restoring, building, or testing. The parent repository records the NtfsReader commit used by each WinFIMLog revision; the commands below therefore check out that pinned revision rather than an arbitrary current NtfsReader branch tip.[1]
 

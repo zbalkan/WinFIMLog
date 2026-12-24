@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Field names, event IDs and event versions are the public contract for SIEM rules.
+  Field order must match EventSchemas in the service. Message text may change freely.
+  Names are PascalCase. A Sysmon name (TargetFilename, TargetObject, Details, Image, ProcessId, User) is used only
+  where the value has the same meaning as in Sysmon.
+-->
+<instrumentationManifest xmlns="http://schemas.microsoft.com/win/2004/08/events"
+                         xmlns:win="http://manifests.microsoft.com/win/2004/08/windows/events"
+                         xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <instrumentation>
+    <events>
+      <provider name="DeltaZulu-WinFIMLog-Monitor" guid="{6B0C1F3E-6C0F-4F0B-9D0B-6D7E0B6B7A51}" symbol="WinFIMLogMonitor"
+                resourceFileName="WinFIMLog.EventProvider.dll" messageFileName="WinFIMLog.EventProvider.dll"
+                message="$(string.Provider)">
+        <channels>
+          <!--
+            Custom isolation gives the channel its own session, because the write permission is
+            enforced only then. Writers: SYSTEM and the service SID (S-1-5-80-...). Windows does not
+            enforce it against administrators.
+            Readers: Administrators and Event Log Readers.
+          -->
+          <channel chid="Operational" name="DeltaZulu-WinFIMLog-Monitor/Operational" type="Operational" value="16" enabled="true"
+                   isolation="Custom"
+                   access="O:BAG:SYD:(A;;0x2;;;S-1-5-80-977063187-1178090165-2063590980-3507260357-1732922132)(A;;0xf0007;;;SY)(A;;0x1;;;BA)(A;;0x1;;;S-1-5-32-573)">
+            <logging>
+              <maxSize>134217728</maxSize>
+            </logging>
+          </channel>
+        </channels>
+        <templates>
+          <template tid="FileSystemFinding">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="Operation" inType="win:UnicodeString" />
+            <data name="TargetFilename" inType="win:UnicodeString" />
+            <data name="PreviousFilename" inType="win:UnicodeString" />
+            <data name="ObjectType" inType="win:UnicodeString" />
+            <data name="CurrentHash" inType="win:UnicodeString" />
+            <data name="PreviousHash" inType="win:UnicodeString" />
+            <data name="CurrentSizeBytes" inType="win:UnicodeString" />
+            <data name="PreviousSizeBytes" inType="win:UnicodeString" />
+            <data name="CurrentAcl" inType="win:UnicodeString" />
+            <data name="PreviousAcl" inType="win:UnicodeString" />
+            <data name="RenameCorrelationMethod" inType="win:UnicodeString" />
+            <data name="RenameCorrelationConfidence" inType="win:UnicodeString" />
+            <data name="AttributionStatus" inType="win:UnicodeString" />
+            <data name="AttributionMethod" inType="win:UnicodeString" />
+            <data name="AttributionConfidence" inType="win:UnicodeString" />
+            <data name="AttributionSourceTimestamp" inType="win:UnicodeString" />
+            <data name="AttributionMissingReason" inType="win:UnicodeString" />
+            <data name="ProcessSequenceNumber" inType="win:UnicodeString" />
+            <data name="ProcessId" inType="win:UnicodeString" />
+            <data name="ProcessName" inType="win:UnicodeString" />
+            <data name="Image" inType="win:UnicodeString" />
+            <data name="UserSid" inType="win:UnicodeString" />
+            <data name="User" inType="win:UnicodeString" />
+          </template>
+          <template tid="RegistryFinding">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="Operation" inType="win:UnicodeString" />
+            <data name="TargetObject" inType="win:UnicodeString" />
+            <data name="Hive" inType="win:UnicodeString" />
+            <data name="ValueName" inType="win:UnicodeString" />
+            <data name="Details" inType="win:UnicodeString" />
+            <data name="EvidenceStatus" inType="win:UnicodeString" />
+            <data name="EvidenceMissingReason" inType="win:UnicodeString" />
+            <data name="CurrentAcl" inType="win:UnicodeString" />
+            <data name="PreviousAcl" inType="win:UnicodeString" />
+            <data name="AttributionStatus" inType="win:UnicodeString" />
+            <data name="AttributionMethod" inType="win:UnicodeString" />
+            <data name="AttributionConfidence" inType="win:UnicodeString" />
+            <data name="AttributionSourceTimestamp" inType="win:UnicodeString" />
+            <data name="AttributionMissingReason" inType="win:UnicodeString" />
+            <data name="ProcessId" inType="win:UnicodeString" />
+            <data name="ProcessName" inType="win:UnicodeString" />
+            <data name="Image" inType="win:UnicodeString" />
+            <data name="UserSid" inType="win:UnicodeString" />
+            <data name="User" inType="win:UnicodeString" />
+          </template>
+          <template tid="BaselineFinding">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="BaselineId" inType="win:UnicodeString" />
+            <data name="Source" inType="win:UnicodeString" />
+            <data name="Operation" inType="win:UnicodeString" />
+            <data name="Identity" inType="win:UnicodeString" />
+            <data name="PreviousPath" inType="win:UnicodeString" />
+            <data name="CurrentPath" inType="win:UnicodeString" />
+            <data name="DetectedAt" inType="win:UnicodeString" />
+          </template>
+          <template tid="Health">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="QueueDepth" inType="win:UnicodeString" />
+            <data name="OldestItemAgeMs" inType="win:UnicodeString" />
+            <data name="Accepted" inType="win:UnicodeString" />
+            <data name="Processed" inType="win:UnicodeString" />
+            <data name="Dropped" inType="win:UnicodeString" />
+            <data name="EnrichmentFailures" inType="win:UnicodeString" />
+            <data name="FileSystemSnapshotRunning" inType="win:UnicodeString" />
+            <data name="FileSystemSnapshotFailures" inType="win:UnicodeString" />
+            <data name="FileSystemSnapshotLastSuccess" inType="win:UnicodeString" />
+            <data name="FileSystemSnapshotLastDurationMs" inType="win:UnicodeString" />
+            <data name="RegistrySnapshotRunning" inType="win:UnicodeString" />
+            <data name="RegistrySnapshotFailures" inType="win:UnicodeString" />
+            <data name="RegistrySnapshotLastSuccess" inType="win:UnicodeString" />
+            <data name="RegistrySnapshotLastDurationMs" inType="win:UnicodeString" />
+            <data name="EventOutboxPending" inType="win:UnicodeString" />
+            <data name="EventOutboxOldestAgeMs" inType="win:UnicodeString" />
+            <data name="DatabaseBytes" inType="win:UnicodeString" />
+            <data name="DatabaseVolumeFreeBytes" inType="win:UnicodeString" />
+          </template>
+          <template tid="CoverageGap">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="Source" inType="win:UnicodeString" />
+            <data name="Scope" inType="win:UnicodeString" />
+            <data name="Reason" inType="win:UnicodeString" />
+            <data name="LostCount" inType="win:UnicodeString" />
+          </template>
+          <template tid="SourceRecovered">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="Source" inType="win:UnicodeString" />
+            <data name="Scope" inType="win:UnicodeString" />
+            <data name="Action" inType="win:UnicodeString" />
+          </template>
+          <template tid="SinkFailure">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="Sink" inType="win:UnicodeString" />
+            <data name="Reason" inType="win:UnicodeString" />
+            <data name="Attempt" inType="win:UnicodeString" />
+          </template>
+          <template tid="ConfigurationChanged">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="PreviousScopeHash" inType="win:UnicodeString" />
+            <data name="CurrentScopeHash" inType="win:UnicodeString" />
+          </template>
+          <template tid="SecurityAuditAttribution">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="NativeEventId" inType="win:UnicodeString" />
+            <data name="NativeProvider" inType="win:UnicodeString" />
+            <data name="SubjectUserSid" inType="win:UnicodeString" />
+            <data name="SubjectUserName" inType="win:UnicodeString" />
+            <data name="ObjectName" inType="win:UnicodeString" />
+            <data name="OldValue" inType="win:UnicodeString" />
+            <data name="NewValue" inType="win:UnicodeString" />
+            <data name="NativeEvidence" inType="win:UnicodeString" />
+          </template>
+          <template tid="TpmIntegrityUnavailable">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="Scope" inType="win:UnicodeString" />
+            <data name="Reason" inType="win:UnicodeString" />
+            <data name="FallbackAlgorithm" inType="win:UnicodeString" />
+          </template>
+          <template tid="ServiceMessage">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="Component" inType="win:UnicodeString" />
+            <data name="Message" inType="win:UnicodeString" />
+            <data name="Exception" inType="win:UnicodeString" />
+          </template>
+        </templates>
+        <events>
+          <event value="7770" version="1" symbol="ServiceError" channel="Operational" level="win:Error" template="ServiceMessage" message="$(string.Event.7770)" />
+          <event value="7771" version="1" symbol="ServiceWarning" channel="Operational" level="win:Warning" template="ServiceMessage" message="$(string.Event.7771)" />
+          <event value="7776" version="1" symbol="FileSystemCreated" channel="Operational" level="win:Informational" template="FileSystemFinding" message="$(string.Event.7776)" />
+          <event value="7777" version="1" symbol="FileSystemChanged" channel="Operational" level="win:Informational" template="FileSystemFinding" message="$(string.Event.7777)" />
+          <event value="7778" version="1" symbol="FileSystemDeleted" channel="Operational" level="win:Informational" template="FileSystemFinding" message="$(string.Event.7778)" />
+          <event value="7780" version="1" symbol="ServiceInformation" channel="Operational" level="win:Informational" template="ServiceMessage" message="$(string.Event.7780)" />
+          <event value="7786" version="1" symbol="RegistryCreated" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Event.7786)" />
+          <event value="7787" version="1" symbol="RegistryChanged" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Event.7787)" />
+          <event value="7788" version="1" symbol="RegistryDeleted" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Event.7788)" />
+          <event value="7790" version="1" symbol="HealthEvent" channel="Operational" level="win:Informational" template="Health" message="$(string.Event.7790)" />
+          <event value="7791" version="1" symbol="CoverageGapEvent" channel="Operational" level="win:Error" template="CoverageGap" message="$(string.Event.7791)" />
+          <event value="7792" version="1" symbol="SourceRecoveredEvent" channel="Operational" level="win:Informational" template="SourceRecovered" message="$(string.Event.7792)" />
+          <event value="7793" version="1" symbol="SinkFailureEvent" channel="Operational" level="win:Error" template="SinkFailure" message="$(string.Event.7793)" />
+          <event value="7794" version="1" symbol="ConfigurationChangedEvent" channel="Operational" level="win:Warning" template="ConfigurationChanged" message="$(string.Event.7794)" />
+          <event value="7795" version="1" symbol="BaselineFindingEvent" channel="Operational" level="win:Warning" template="BaselineFinding" message="$(string.Event.7795)" />
+          <event value="7797" version="1" symbol="SecurityAuditAttributionEvent" channel="Operational" level="win:Informational" template="SecurityAuditAttribution" message="$(string.Event.7797)" />
+          <event value="7798" version="1" symbol="TpmIntegrityUnavailableEvent" channel="Operational" level="win:Error" template="TpmIntegrityUnavailable" message="$(string.Event.7798)" />
+        </events>
+      </provider>
+    </events>
+  </instrumentation>
+  <localization>
+    <resources culture="en-US">
+      <stringTable>
+        <string id="Provider" value="WinFIMLog file and registry integrity monitoring" />
+        <string id="Event.7770" value="Service error in %3: %4 %5" />
+        <string id="Event.7771" value="Service warning in %3: %4 %5" />
+        <string id="Event.7776" value="File system object created: %5 (user: %26, process: %23, PID: %22)" />
+        <string id="Event.7777" value="File system object changed (%4): %5 (user: %26, process: %23, PID: %22)" />
+        <string id="Event.7778" value="File system object deleted: %5 (user: %26, process: %23, PID: %22)" />
+        <string id="Event.7780" value="%4" />
+        <string id="Event.7786" value="Registry created: %5 (user: %22, process: %19, PID: %18)" />
+        <string id="Event.7787" value="Registry modified: %5 (user: %22, process: %19, PID: %18)" />
+        <string id="Event.7788" value="Registry deleted: %5 (user: %22, process: %19, PID: %18)" />
+        <string id="Event.7790" value="Health: %4 queued, %8 dropped, %18 events awaiting delivery" />
+        <string id="Event.7791" value="Coverage gap in %4: %6 (scope: %5, lost: %7)" />
+        <string id="Event.7792" value="Source %4 recovered: %6 (scope: %5)" />
+        <string id="Event.7793" value="Sink %4 failed on attempt %6: %5" />
+        <string id="Event.7794" value="Monitoring scope changed from %4 to %5" />
+        <string id="Event.7795" value="Baseline difference in %5 (%6): %7 (previous path: %8, current path: %9)" />
+        <string id="Event.7797" value="Security audit event %4: %8 (user: %7)" />
+        <string id="Event.7798" value="TPM baseline integrity is unavailable: %5 (scope: %4, fallback algorithm: %6)" />
+      </stringTable>
+    </resources>
+  </localization>
+</instrumentationManifest>

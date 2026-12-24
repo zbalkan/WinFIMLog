@@ -1,27 +1,44 @@
 # ADR-0007 — Event Log as transport
 
-* Status: Superseded in part by ADR-0008
-* Date: 2026-08-16
+* Status: Superseded in part by ADR-0008; format and channel revised for 1.0
+* Date: 2026-08-16, revised 2026-12-24
 
 ## Decision
 
-Delivery responsibility ends when a versioned record is successfully written to a local
-WinFIMLog channel. Downstream acknowledgement is not part of the guarantee, so no
-publisher outbox was originally required. ADR-0008 now adds a local outbox while WEF
-owns forwarding durability and collectors must alert
-on missing health records. Findings use a JSON envelope with named fields; schema major
-versions are accepted explicitly rather than inferred from rendered text.
+Delivery responsibility ends when a record is stored in the local WinFIMLog channel.
+Downstream acknowledgement is not part of the guarantee. ADR-0008 adds a local outbox, and
+collectors must alert on missing health records.
 
-Operational, Baseline, and disabled-by-default Diagnostic data use separate logs. The
-installer assigns the service SID write access, Administrators and Event Log Readers read
-access, bounded sizes, and overwrite-as-needed retention. Wrap, unavailability, retry
-exhaustion, and collector outages are accepted risks: sink failures remain queued locally
-where applicable, channel wrap is observable through health/collector sequence monitoring,
-but a collector-offline wrap can lose events after the local delivery boundary.
+WinFIMLog registers its own event provider, `DeltaZulu-WinFIMLog-Monitor`, with an
+instrumentation manifest. All findings, health records and service messages go to one channel,
+`DeltaZulu-WinFIMLog-Monitor/Operational`. The service writes only the values. Windows takes the
+field names from the manifest and builds the readable text from the same fields, so a SIEM reads
+named fields without parsing the message.
+
+`EventWrite` reports success even when Windows does not store the event. The outbox therefore
+marks a record as delivered only after it has read the `RecordId` back from the channel.
+
+The channel uses custom isolation because Windows enforces its write permission only then. It allows
+SYSTEM and the service SID to write, and Administrators and Event Log Readers to read. Tests on
+Windows show that an ordinary user cannot write an event, but an administrator can. The channel holds
+128 MB and overwrites its oldest events. A collector that is offline until the channel wraps loses
+events after the local delivery boundary.
+
+## Alternatives
+
+* **Classic Event Log with text or JSON in the message.** It needs no resource DLL, but the SIEM
+  sees one opaque string and needs a WinFIMLog-specific parser.
+* **Separate operational, baseline and diagnostic logs.** They need three subscriptions and add no
+  isolation that event IDs do not already give.
 
 ## Consequences
 
-Deployment must run `scripts/install-event-channels.ps1` after service creation and before
-start. Removal runs `scripts/uninstall-event-channels.ps1`. Sites requiring confirmed
-downstream receipt still need a future collector-acknowledged publisher and a new ADR;
-ADR-0008 guarantees only durable local retry to the Event Log boundary.
+Deployment needs `WinFIMLog.EventProvider.dll` and `WinFIMLog.man` next to the executable. Windows
+reads the names and message texts from the DLL. `scripts/install-event-channels.ps1` registers the
+provider after service creation and before start. `scripts/uninstall-event-channels.ps1` removes it.
+
+Service messages do not pass the outbox, because the outbox logs its own failures. While the
+channel is unavailable, at most one warning or error per minute goes to the Application log with
+the source `.NET Runtime`.
+
+Building the provider needs `mc.exe` and `rc.exe` from the Windows SDK.

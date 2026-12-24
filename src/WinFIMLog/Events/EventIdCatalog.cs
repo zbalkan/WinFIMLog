@@ -8,10 +8,11 @@ namespace WinFIMLog.Events
     internal static class EventIdCatalog
     {
         internal const ushort ServiceError = 7770;
+        internal const ushort ServiceWarning = 7771;
         internal const ushort FileSystemCreated = 7776;
         internal const ushort FileSystemChanged = 7777;
         internal const ushort FileSystemDeleted = 7778;
-        internal const ushort OtherServiceEvent = 7780;
+        internal const ushort ServiceInformation = 7780;
         internal const ushort RegistryCreated = 7786;
         internal const ushort RegistryChanged = 7787;
         internal const ushort RegistryDeleted = 7788;
@@ -21,13 +22,16 @@ namespace WinFIMLog.Events
         internal const ushort SinkFailure = 7793;
         internal const ushort ConfigurationChanged = 7794;
         internal const ushort BaselineFinding = 7795;
-        internal const ushort Aggregation = 7796;
+        // 7796 belonged to the removed aggregation summary. Do not reuse it.
         internal const ushort SecurityAuditAttribution = 7797;
         internal const ushort TpmIntegrityUnavailable = 7798;
 
         private static readonly IReadOnlyDictionary<ushort, string> RecordTypes =
             new Dictionary<ushort, string>
             {
+                [ServiceError] = "ServiceMessage",
+                [ServiceWarning] = "ServiceMessage",
+                [ServiceInformation] = "ServiceMessage",
                 [FileSystemCreated] = "FileSystemFinding",
                 [FileSystemChanged] = "FileSystemFinding",
                 [FileSystemDeleted] = "FileSystemFinding",
@@ -40,10 +44,11 @@ namespace WinFIMLog.Events
                 [SinkFailure] = "SinkFailure",
                 [ConfigurationChanged] = "ConfigurationChanged",
                 [BaselineFinding] = "BaselineFinding",
-                [Aggregation] = "Aggregation",
                 [SecurityAuditAttribution] = "SecurityAuditAttribution",
                 [TpmIntegrityUnavailable] = "TpmIntegrityUnavailable"
             };
+
+        internal static IEnumerable<ushort> EventIds => RecordTypes.Keys;
 
         internal static void Validate(ushort eventId, string recordType)
         {
@@ -57,7 +62,7 @@ namespace WinFIMLog.Events
         internal static EventLogEntryType EntryType(ushort eventId, bool errorFallback = false) => eventId switch
         {
             CoverageGap or SinkFailure or ServiceError or TpmIntegrityUnavailable => EventLogEntryType.Error,
-            ConfigurationChanged or BaselineFinding => EventLogEntryType.Warning,
+            ServiceWarning or ConfigurationChanged or BaselineFinding => EventLogEntryType.Warning,
             _ when errorFallback => EventLogEntryType.Error,
             _ => EventLogEntryType.Information
         };

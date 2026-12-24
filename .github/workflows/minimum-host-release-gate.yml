@@ -21,7 +21,7 @@ jobs:
       - name: Publish and install
         shell: pwsh
         run: |
-          dotnet publish src/WinFIMLog/WinFIMLog.csproj -c Release -r win-x64 --self-contained true -o publish /p:PublishSingleFile=true /p:PublishReadyToRun=true /p:PublishTrimmed=false /p:PublishAot=false
+          dotnet publish src/WinFIMLog/WinFIMLog.csproj -c Release -r win-x64 --self-contained true -o publish /p:PublishSingleFile=true /p:PublishReadyToRun=true /p:PublishTrimmed=false
           ./publish/WinFIMLog.exe install --start
       - name: Phase 1 event contract
         shell: pwsh
@@ -45,10 +45,10 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          $log = 'WinFIMLog'
+          $log = 'DeltaZulu-WinFIMLog-Monitor/Operational'
           if ((wevtutil el) -contains $log) {
             wevtutil epl $log "$env:RUNNER_TEMP\WinFIMLog.evtx" /ow:true
-            if ($LASTEXITCODE) { throw "Could not export $log: $LASTEXITCODE" }
+            if ($LASTEXITCODE) { throw "Could not export ${log}: $LASTEXITCODE" }
           }
           else {
             Write-Warning "$log does not exist; no Event Log evidence can be exported."
@@ -58,11 +58,11 @@ jobs:
         shell: pwsh
         run: |
           ./publish/WinFIMLog.exe uninstall
-          foreach ($log in 'WinFIMLog','WinFIM-Operational','WinFIM-Baseline','WinFIM-Diagnostic') {
-            if ((wevtutil el) -contains $log) { throw "$log remains after uninstall" }
-          }
+          $left = @((wevtutil el) + (wevtutil ep) | Where-Object { $_ -like '*WinFIM*' })
+          if ($left) { throw "Remains after uninstall: $($left -join ', ')" }
+          exit 0
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: minimum-host-event-evidence
-          path: ${{ runner.temp }}\WinFIMLog-*.evtx
+          path: ${{ runner.temp }}\WinFIMLog.evtx

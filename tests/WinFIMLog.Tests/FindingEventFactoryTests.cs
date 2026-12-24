@@ -32,9 +32,9 @@ public sealed class FindingEventFactoryTests
 
         Assert.AreEqual(eventId, record.EventId);
         Assert.AreEqual("FileSystemFinding", record.RecordType);
-        Assert.AreEqual(operation, record.Fields["operation"]);
-        Assert.AreEqual("new-acl", record.Fields["currentAcl"]);
-        Assert.AreEqual("old-acl", record.Fields["previousAcl"]);
+        Assert.AreEqual(operation, record.Fields["Operation"]);
+        Assert.AreEqual("new-acl", record.Fields["CurrentAcl"]);
+        Assert.AreEqual("old-acl", record.Fields["PreviousAcl"]);
     }
 
     [TestMethod]
@@ -45,14 +45,13 @@ public sealed class FindingEventFactoryTests
         change.PreviousACL = "Owner: NT AUTHORITY\\SYSTEM; PrimaryGroup: None; AceCount: 0";
 
         var record = FindingEventFactory.FileSystem(change);
-        Assert.IsInstanceOfType<string>(record.Fields["currentAcl"]);
-        Assert.IsInstanceOfType<string>(record.Fields["previousAcl"]);
+        Assert.IsInstanceOfType<string>(record.Fields["CurrentAcl"]);
+        Assert.IsInstanceOfType<string>(record.Fields["PreviousAcl"]);
 
-        var message = record.FormatEventLogMessage();
+        var values = EventSchemas.Values(record);
 
-        Assert.Contains("Current Acl: Owner: BUILTIN\\Administrators; PrimaryGroup: None; AceCount: 0", message);
-        Assert.Contains("Previous Acl: Owner: NT AUTHORITY\\SYSTEM; PrimaryGroup: None; AceCount: 0", message);
-        Assert.IsFalse(message.Contains('{'));
+        Assert.Contains("Owner: BUILTIN\\Administrators; PrimaryGroup: None; AceCount: 0", values);
+        Assert.Contains("Owner: NT AUTHORITY\\SYSTEM; PrimaryGroup: None; AceCount: 0", values);
     }
 
     [TestMethod]
@@ -60,16 +59,16 @@ public sealed class FindingEventFactoryTests
     {
         var change = FileChange(ChangeCategory.Changed);
         change.OldPath = @"C:\scope\old.txt";
-        change.NewPath = @"C:\scope\new.txt";
+        change.NewPath = change.Entity = @"C:\scope\new.txt";
 
         var record = FindingEventFactory.FileSystem(change);
 
         Assert.AreEqual((ushort)7777, record.EventId);
-        Assert.AreEqual("RenamedOrMoved", record.Fields["operation"]);
-        Assert.AreEqual(change.OldPath, record.Fields["oldPath"]);
-        Assert.AreEqual(change.NewPath, record.Fields["newPath"]);
-        Assert.AreEqual("RuntimeAdjacentBufferPair", record.Fields["renameCorrelationMethod"]);
-        Assert.AreEqual("Low", record.Fields["renameCorrelationConfidence"]);
+        Assert.AreEqual("RenamedOrMoved", record.Fields["Operation"]);
+        Assert.AreEqual(change.OldPath, record.Fields["PreviousFilename"]);
+        Assert.AreEqual(change.NewPath, record.Fields["TargetFilename"]);
+        Assert.AreEqual("RuntimeAdjacentBufferPair", record.Fields["RenameCorrelationMethod"]);
+        Assert.AreEqual("Low", record.Fields["RenameCorrelationConfidence"]);
     }
 
     [TestMethod]
@@ -81,8 +80,8 @@ public sealed class FindingEventFactoryTests
         var record = FindingEventFactory.FileSystem(copy);
 
         Assert.AreEqual((ushort)7776, record.EventId);
-        Assert.AreEqual("Created", record.Fields["operation"]);
-        Assert.IsNull(record.Fields["oldPath"]);
+        Assert.AreEqual("Created", record.Fields["Operation"]);
+        Assert.IsNull(record.Fields["PreviousFilename"]);
     }
 
     [TestMethod]
@@ -98,11 +97,11 @@ public sealed class FindingEventFactoryTests
         Jobs.FileSystemEnrichmentWorker.ApplyPreviousEvidence(deleted, previous);
         var record = FindingEventFactory.FileSystem(deleted);
 
-        Assert.AreEqual("File", record.Fields["objectType"]);
-        Assert.AreEqual(123L, record.Fields["previousSizeBytes"]);
-        Assert.AreEqual(previous.CurrentHash, record.Fields["previousHash"]);
-        Assert.AreEqual(previous.ACLs, record.Fields["previousAcl"]);
-        Assert.IsNull(record.Fields["currentSizeBytes"]);
+        Assert.AreEqual("File", record.Fields["ObjectType"]);
+        Assert.AreEqual(123L, record.Fields["PreviousSizeBytes"]);
+        Assert.AreEqual(previous.CurrentHash, record.Fields["PreviousHash"]);
+        Assert.AreEqual(previous.ACLs, record.Fields["PreviousAcl"]);
+        Assert.IsNull(record.Fields["CurrentSizeBytes"]);
     }
 
     [TestMethod]
@@ -129,9 +128,9 @@ public sealed class FindingEventFactoryTests
 
         Assert.AreEqual(eventId, record.EventId);
         Assert.AreEqual("RegistryFinding", record.RecordType);
-        Assert.AreEqual(operation, record.Fields["operation"]);
-        Assert.AreEqual("new-acl", record.Fields["currentAcl"]);
-        Assert.AreEqual("old-acl", record.Fields["previousAcl"]);
+        Assert.AreEqual(operation, record.Fields["Operation"]);
+        Assert.AreEqual("new-acl", record.Fields["CurrentAcl"]);
+        Assert.AreEqual("old-acl", record.Fields["PreviousAcl"]);
     }
 
     private static FileSystemChange FileChange(ChangeCategory category) => new()

@@ -16,7 +16,7 @@ WinFIMLog continues to calculate **SHA-256** content hashes for every eligible f
 | TPM key name | `WinFIMLog.BaselineIntegrity.v1` machine key |
 | Local public key record | Binary `Settings.TpmIntegrityPublicKey`, resolved from policy, preference, then legacy registry values |
 | Policy switch | `HKLM\SOFTWARE\Policies\WinFIMLog\TpmIntegrityMode` (`REG_DWORD`) |
-| Fallback signal | Event ID **7798**, record type `TpmIntegrityUnavailable`, WinFIMLog Operational channel |
+| Fallback signal | Event ID **7798**, record type `TpmIntegrityUnavailable`, channel `DeltaZulu-WinFIMLog-Monitor/Operational` |
 
 ## Group Policy deployment
 
@@ -29,7 +29,7 @@ The enabled policy writes `TpmIntegrityMode=1` (`PlatformRsaPssSha256`) to the p
 | Policy result | Runtime behavior |
 |---|---|
 | `PlatformRsaPssSha256` and TPM key available | A completed baseline receives `TpmRsaPssSha256` signed-manifest metadata. Subsequent reconciliation verifies the prior signed baseline before trusting it. |
-| `PlatformRsaPssSha256` but TPM/CNG unavailable | WinFIMLog writes Event ID 7798 at error severity and completes the baseline using its source-native fallback: `Sha256` (1) for filesystem and `RegistryV2` (2) for registry. The event includes the integer in `fallbackAlgorithm`. |
+| `PlatformRsaPssSha256` but TPM/CNG unavailable | WinFIMLog writes Event ID 7798 at error severity and completes the baseline using its source-native fallback: `Sha256` (1) for filesystem and `RegistryV2` (2) for registry. The event includes the integer in `FallbackAlgorithm`. |
 | TPM sealing fails after baseline creation | WinFIMLog restores the latest complete baseline for the source-native fallback algorithm before reconciliation, preserving prior-baseline change detection. |
 | `Disabled` or unconfigured | WinFIMLog uses `Sha256` baselines without TPM key operations. |
 

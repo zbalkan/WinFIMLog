@@ -76,6 +76,7 @@ namespace WinFIMLog.FIM
             var attribution = ProcessAttribution.Resolve(data.ProcessID, data.ProcessName, processId =>
             {
                 using var process = Process.GetProcessById(processId);
+                Image = NativeMethods.GetProcessImagePath(processId);
                 var userInfo = SidUserInfoCache.Get(process);
                 return (process.ProcessName, userInfo.Username, userInfo.SID);
             });

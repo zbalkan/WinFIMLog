@@ -99,6 +99,7 @@ namespace WinFIMLog.Jobs
                 {
                     change.ProcessID = attribution.ProcessID;
                     change.ProcessName = attribution.ProcessName;
+                    change.Image = attribution.Image;
                     change.Username = attribution.Username;
                     change.UserSID = attribution.UserSID;
                     change.ProcessSequenceNumber = attribution.ProcessSequenceNumber;

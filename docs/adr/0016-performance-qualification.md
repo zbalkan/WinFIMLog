@@ -32,7 +32,7 @@ and queue lag returns to zero after the burst.
 
 ## Supported publish mode
 
-The release mode is .NET 8 `win-x64`, ReadyToRun, non-trimmed and non-AOT.
+The release mode is .NET 10 `win-x64`, ReadyToRun, non-trimmed and non-AOT.
 TraceEvent depends on runtime metadata and validated private parser fields; startup
 fails loudly if the tested contract changes. CI must build and start that exact
 mode on Windows Server 2019 (build 17763), the minimum supported version.

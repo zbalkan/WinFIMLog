@@ -88,3 +88,48 @@ jobs:
           name: test-results-windows-latest
           path: TestResults/**/*.trx
           if-no-files-found: ignore
+
+  event-provider:
+    name: windows-latest event provider
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish and install
+        shell: pwsh
+        run: |
+          dotnet publish src/WinFIMLog/WinFIMLog.csproj -c Release -r win-x64 --self-contained true -o publish /p:PublishSingleFile=true /p:PublishReadyToRun=true
+          if ($LASTEXITCODE) { throw "Publish failed: $LASTEXITCODE" }
+          Get-ChildItem publish | Format-Table Name, Length
+          ./publish/WinFIMLog.exe install --start
+          if ($LASTEXITCODE) { throw "Install failed: $LASTEXITCODE" }
+
+      - name: Test the installed provider
+        shell: pwsh
+        run: ./scripts/event-provider-test.ps1
+
+      - name: Show service log
+        if: failure()
+        shell: pwsh
+        run: Get-WinEvent -LogName DeltaZulu-WinFIMLog-Monitor/Operational -MaxEvents 40 | Format-List TimeCreated, Id, Message
+
+      - name: Uninstall leaves nothing behind
+        if: always()
+        shell: pwsh
+        run: |
+          ./publish/WinFIMLog.exe uninstall
+          if ($LASTEXITCODE) { throw "Uninstall failed: $LASTEXITCODE" }
+          $left = @((wevtutil el) + (wevtutil ep) | Where-Object { $_ -like '*WinFIMLog*' })
+          $left += @(Get-ChildItem "$env:SystemRoot\System32\winevt\Logs\*WinFIMLog*" | ForEach-Object Name)
+          if (Get-Service WinFIMLog -ErrorAction SilentlyContinue) { $left += 'service WinFIMLog' }
+          if ($left) { throw "Left behind: $($left -join ', ')" }
+          exit 0

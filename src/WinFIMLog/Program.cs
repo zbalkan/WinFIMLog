@@ -41,11 +41,13 @@ namespace WinFIMLog
 
         private static IHostBuilder CreateHostBuilder(string[] args) =>
             Host.CreateDefaultBuilder(args)
+                // Must precede ClearProviders, which removes the Application log logger that it adds.
+                .UseWindowsService()
                 .ConfigureLogging(logging =>
                 {
                     logging.ClearProviders();
                     logging.SetMinimumLevel(LogLevel.Information);
-                    logging.AddProvider(new EventIdEventLogLoggerProvider("WinFIMLog", "WinFIMLog"));
+                    _ = logging.Services.AddSingleton<ILoggerProvider, EventProviderLoggerProvider>();
                 })
                 .ConfigureAppConfiguration(configuration => _ = configuration.AddWindowsRegistry(Registry.RootName, Registry.Hive, false))
                 .ConfigureServices(services =>
@@ -67,8 +69,9 @@ namespace WinFIMLog
                     _ = services.AddSingleton<HealthMetrics>();
                     _ = services.AddSingleton<SnapshotHealthState>();
                     _ = services.AddSingleton<IHealthReporter, HealthReporter>();
-                    _ = services.AddSingleton<WindowsEventLogSink>();
-                    _ = services.AddSingleton<IEventRecordWriter>(provider => provider.GetRequiredService<WindowsEventLogSink>());
+                    _ = services.AddSingleton<IEventProviderChannel, WindowsEventProviderChannel>();
+                    _ = services.AddSingleton<IEventRecordWriter>(provider => new EventProviderSink(
+                        provider.GetRequiredService<IEventProviderChannel>(), TimeSpan.FromSeconds(10)));
                     _ = services.AddSingleton<EventOutboxRepository>();
                     _ = services.AddSingleton<DurableEventOutboxSink>();
                     _ = services.AddSingleton<ILocalEventSink>(provider => provider.GetRequiredService<DurableEventOutboxSink>());
@@ -93,7 +96,6 @@ namespace WinFIMLog
                     _ = services.AddHostedService<BufferConsumer>();
                     _ = services.AddHostedService<FileSystemEnrichmentWorker>();
                     _ = services.AddHostedService<JobOrchestrator>();
-                })
-                .UseWindowsService();
+                });
     }
 }

@@ -5,7 +5,7 @@
 
 ## Decision
 
-Health records use structured log properties so a quiet source is distinguishable
+Health records use named event fields, listed in [ADR-0012](0012-event-contract.md), so a quiet source is distinguishable
 from a blind source.
 
 | ID | Name | Required fields | Emission |
@@ -15,7 +15,7 @@ from a blind source.
 | 7792 | Source recovered | source, scope, scope hash, action | After source recreation |
 | 7793 | Sink failure | sink, scope hash, reason, attempt | Each terminal/retry threshold |
 | 7794 | Configuration changed | previous scope hash, new scope hash | Once after an effective runtime scope change |
-| 7795 | Baseline finding | baseline ID, source, scope hash, change, identity, old/new paths, detection time | Each persistent difference found by reconciliation |
+| 7795 | Baseline finding | baseline ID, source, scope hash, operation, identity, previous/current paths, detection time | Each persistent difference found by reconciliation |
 
 Alert when two expected heartbeat intervals pass, queue age exceeds one interval,
 `Dropped` or enrichment failures increase, or a gap is not followed by recovery

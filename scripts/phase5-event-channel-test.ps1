@@ -1,20 +1,19 @@
 #Requires -RunAsAdministrator
 $ErrorActionPreference = 'Stop'
-$expected = 'WinFIMLog'
-foreach ($name in $expected) {
-    $configuration = & wevtutil.exe gl $name
-    if ($LASTEXITCODE -or $configuration -notmatch 'enabled: true') { throw "$name is unavailable" }
-    if ($configuration -notmatch 'channelAccess:.*S-1-5-80-') { throw "$name does not grant the service SID access" }
-    $access = ($configuration | Select-String 'channelAccess:').ToString()
-    if ($access -match '\(A;;0x2;;;WD\)' -or $access -match '\(A;;0x2;;;BU\)') {
-        throw "$name grants write access to an unauthorised broad identity"
-    }
-}
+. (Join-Path $PSScriptRoot 'WinFIMLogEvents.ps1')
+# Join the lines: -notmatch on an array returns the other lines, which is always true.
+$configuration = (& wevtutil.exe gl $WinFIMLogChannel) -join "`n"
+if ($LASTEXITCODE -or $configuration -notmatch 'enabled: true') { throw "$WinFIMLogChannel is unavailable" }
+if ($configuration -notmatch 'isolation: Custom') { throw "$WinFIMLogChannel does not enforce its write permission" }
+$access = ($configuration -split "`n" | Select-String 'channelAccess:').ToString()
+$serviceSid = (sc.exe showsid WinFIMLog | Select-String 'S-1-5-80-[0-9-]+').Matches.Value
+# 0x2 is write access and 0xf0007 is full access.
+$writers = [regex]::Matches($access, '\(A;;(0x2|0xf0007);;;([^)]+)\)') | ForEach-Object { $_.Groups[2].Value } | Sort-Object
+if (($writers -join ',') -ne (($serviceSid, 'SY' | Sort-Object) -join ',')) { throw "$WinFIMLogChannel has unexpected writers: $access" }
 
-$heartbeat = Get-WinEvent -FilterHashtable @{ LogName='WinFIMLog'; ProviderName='WinFIMLog'; Id=7790 } -MaxEvents 1
-$record = $heartbeat.Message | ConvertFrom-Json
-if ($record.schemaVersion -ne 1 -or $record.recordType -ne 'Health') { throw 'Heartbeat is not a version-1 structured Health record.' }
-foreach ($field in 'queueDepth','oldestItemAgeMs','accepted','processed','dropped','enrichmentFailures') {
-    if ($null -eq $record.fields.$field) { throw "Heartbeat field '$field' is absent." }
+$heartbeat = Get-WinFIMLogEvent -Id 7790 -MaxEvents 1
+if (-not $heartbeat) { throw 'No heartbeat was found.' }
+foreach ($field in 'RecordId','ScopeHash','QueueDepth','OldestItemAgeMs','Accepted','Processed','Dropped','EnrichmentFailures','EventOutboxPending') {
+    if (-not $heartbeat.Fields[$field]) { throw "Heartbeat field '$field' is absent." }
 }
-Write-Host 'Phase 5 WinFIMLog Event Log and service-SID ACL checks passed.'
+Write-Host 'Phase 5 event channel and service-SID ACL checks passed.'

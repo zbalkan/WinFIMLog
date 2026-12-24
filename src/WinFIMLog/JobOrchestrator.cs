@@ -42,7 +42,7 @@ namespace WinFIMLog
             _health = health;
             _snapshots = snapshots;
             _capture = capture;
-            _regMonitor = new RegistryMonitorJob(_logger, regStore, settings, snapshots);
+            _regMonitor = new RegistryMonitorJob(_logger, regStore, settings, snapshots, health);
             _fsMonitor = new FileSystemMonitorJob(_logger, capture, health, settings, snapshots);
         }
 

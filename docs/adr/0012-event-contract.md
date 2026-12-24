@@ -1,43 +1,34 @@
 # ADR-0012 — Structured event contract
 
 * Status: Accepted
-* Date: 2026-08-16
+* Date: 2026-08-16, revised 2026-12-24
 
 ## Decision
 
-Filesystem finding fields include `attributionStatus`, `attributionMethod`, `attributionConfidence`, `attributionSourceTimestamp`, `attributionMissingReason`, and `processSequenceNumber`. These fields are optional evidence and do not affect whether a finding is emitted. Their meanings and trust boundaries are defined in [Attribution](0009-attribution-evidence-boundary.md).
+Events are defined in [`WinFIMLog.man`](../../src/WinFIMLog.EventProvider/WinFIMLog.man). The
+provider name, channel name, event IDs, event versions and field names are the public contract. The
+readable message is not: its wording may change in any release, so rules must use the fields.
 
-Phase 5 records are UTF-8 JSON objects in one of the `WinFIM-Operational`,
-`WinFIM-Baseline`, or opt-in `WinFIM-Diagnostic` Windows Event Logs. The
-JSON object is the machine-readable Event Log message used by SIEM collectors; it is
-not a separate JSON export, file, or storage format. Durable records remain native
-LiteDB documents until delivery. The rendered Event Viewer message is **not** the
-interface. Every envelope contains:
+| Item | Value |
+|---|---|
+| Provider | `DeltaZulu-WinFIMLog-Monitor` |
+| Provider GUID | `{6B0C1F3E-6C0F-4F0B-9D0B-6D7E0B6B7A51}` |
+| Channel | `DeltaZulu-WinFIMLog-Monitor/Operational` |
+| Event version | `1` |
 
-| Field | Type | Required | Meaning |
-|---|---|---|---|
-| `schemaVersion` | integer | yes | Contract major version; currently `1` |
-| `eventId` | integer | yes | Stable allocation below |
-| `recordType` | string | yes | Discriminator for the fields object |
-| `occurredAt` | RFC 3339 timestamp | yes | UTC emission time |
-| `recordId` | string | yes | Stable finding/observation identifier |
-| `scopeHash` | string | yes | Canonical effective scope identity |
-| `fields` | object | yes | Record-specific named fields; null means unavailable |
-| `channel` | string enum | yes | `Operational`, `Baseline`, or `Diagnostic` |
+A new field is added at the end of a template together with a higher event version. Existing fields
+will not change name, position or meaning.
 
-Consumers **must** accept schema version 1, ignore unknown fields within version 1,
-and reject an unknown major version explicitly. Field names and meanings are additive
-within a major version; existing fields will not change type or meaning.
-
-The WinFIMLog channels use the following stable ID allocation.
+### Event IDs
 
 | ID | Level | Meaning |
 |---:|---|---|
 | 7770 | Error | Service or monitoring error |
+| 7771 | Warning | Service or monitoring warning |
 | 7776 | Information | Filesystem object created |
-| 7777 | Information | Filesystem object changed |
+| 7777 | Information | Filesystem object changed, renamed or moved |
 | 7778 | Information | Filesystem object deleted |
-| 7780 | Information | Other service event, including heartbeat and lifecycle |
+| 7780 | Information | Other service message, including lifecycle |
 | 7786 | Information | Registry key or value created |
 | 7787 | Information | Registry key or value changed |
 | 7788 | Information | Registry key or value deleted |
@@ -45,24 +36,53 @@ The WinFIMLog channels use the following stable ID allocation.
 | 7791 | Error | Scoped coverage gap |
 | 7792 | Information | Monitoring source recovered |
 | 7793 | Error | Database or Event Log sink failure |
-| 7794 | Warning | Effective configuration changed (previous/new scope hashes) |
+| 7794 | Warning | Effective configuration changed |
 | 7795 | Warning | Tier 0 baseline reconciliation finding |
-| 7796 | Information | Reserved legacy burst aggregation summary (not emitted) |
+| 7796 | — | Retired aggregation summary; not reused |
 | 7797 | Information | Optional native Security-audit attribution evidence |
+| 7798 | Error | TPM baseline integrity unavailable |
 
-Filesystem fields are `category`, `operation`, `path`, `oldPath`, `newPath`, `currentHash`,
-`previousHash`, `currentSizeBytes`, `previousSizeBytes`, `currentAcl`, `previousAcl`, `objectType`,
-`renameCorrelationMethod`, `renameCorrelationConfidence`, `attributionStatus`, `processId`, `processName`,
-`userSid`, and `username`. Registry fields are `category`, `key`, `hive`,
-`valueName`, `valueData`, `currentAcl`, `previousAcl` and the same attribution fields. Baseline fields are
-`baselineId`, `source`, `change`, `identity`, `oldPath`, `newPath`, and
-`detectedAt`. Health, gap and configuration records additionally use the fields
-defined in [ADR-0013](0013-health-and-coverage-contract.md). Event 7796 remains schema-compatible for
-older consumers but local aggregation is no longer emitted.
+### Fields
 
-`operation` is `Created`, `Modified`, or `Deleted`. A same-volume rename or move
-reported by `FileSystemWatcher` is `RenamedOrMoved` and carries both `oldPath` and
-`newPath` under event 7777. Windows exposes a copied destination only as a creation,
+Every event starts with `OccurredAt` (UTC) and `RecordId` (stable identifier for deduplication).
+All except service messages continue with `ScopeHash`, the identity of the effective scope.
+
+| ID | Record type | Further fields |
+|---|---|---|
+| 7776, 7777, 7778 | FileSystemFinding | `Operation`, `TargetFilename`, `PreviousFilename`, `ObjectType`, `CurrentHash`, `PreviousHash`, `CurrentSizeBytes`, `PreviousSizeBytes`, `CurrentAcl`, `PreviousAcl`, `RenameCorrelationMethod`, `RenameCorrelationConfidence`, `AttributionStatus`, `AttributionMethod`, `AttributionConfidence`, `AttributionSourceTimestamp`, `AttributionMissingReason`, `ProcessSequenceNumber`, `ProcessId`, `ProcessName`, `Image`, `UserSid`, `User` |
+| 7786, 7787, 7788 | RegistryFinding | `Operation`, `TargetObject`, `Hive`, `ValueName`, `Details`, `EvidenceStatus`, `EvidenceMissingReason`, `CurrentAcl`, `PreviousAcl`, `AttributionStatus`, `AttributionMethod`, `AttributionConfidence`, `AttributionSourceTimestamp`, `AttributionMissingReason`, `ProcessId`, `ProcessName`, `Image`, `UserSid`, `User` |
+| 7795 | BaselineFinding | `BaselineId`, `Source`, `Operation`, `Identity`, `PreviousPath`, `CurrentPath`, `DetectedAt` |
+| 7790 | Health | `QueueDepth`, `OldestItemAgeMs`, `Accepted`, `Processed`, `Dropped`, `EnrichmentFailures`, `FileSystemSnapshotRunning`, `FileSystemSnapshotFailures`, `FileSystemSnapshotLastSuccess`, `FileSystemSnapshotLastDurationMs`, `RegistrySnapshotRunning`, `RegistrySnapshotFailures`, `RegistrySnapshotLastSuccess`, `RegistrySnapshotLastDurationMs`, `EventOutboxPending`, `EventOutboxOldestAgeMs`, `DatabaseBytes`, `DatabaseVolumeFreeBytes` |
+| 7791 | CoverageGap | `Source`, `Scope`, `Reason`, `LostCount` |
+| 7792 | SourceRecovered | `Source`, `Scope`, `Action` |
+| 7793 | SinkFailure | `Sink`, `Reason`, `Attempt` |
+| 7794 | ConfigurationChanged | `PreviousScopeHash`, `CurrentScopeHash` |
+| 7797 | SecurityAuditAttribution | `NativeEventId`, `NativeProvider`, `SubjectUserSid`, `SubjectUserName`, `ObjectName`, `OldValue`, `NewValue`, `NativeEvidence` |
+| 7798 | TpmIntegrityUnavailable | `Scope`, `Reason`, `FallbackAlgorithm` |
+| 7770, 7771, 7780 | ServiceMessage | `Component`, `Message`, `Exception` |
+
+All values are text. A missing value is empty. Control characters are written as `\uXXXX`, so
+monitored data cannot forge lines or shift fields. A value above 4096 characters is cut and ends
+with `... [truncated, original length N]`; the outbox keeps the complete value until its retention
+expires.
+
+### Names
+
+Names are PascalCase. A Sysmon name is used only where the value has the same meaning:
+`TargetFilename`, `TargetObject`, `Details`, `Image`, `ProcessId` and `User`. Security audit evidence
+keeps the names of the Windows Security event. A unit is a suffix, as in `CurrentSizeBytes` and
+`OldestItemAgeMs`, and the two sides of a change are `Previous…` and `Current…`.
+
+`Image` is the full path of the executable. It is empty when the process has exited or Windows does
+not disclose the path; `ProcessName` is usually still available then. Attribution fields are optional
+evidence and do not affect whether a finding is emitted. Their meanings and trust boundaries are
+defined in [Attribution](0009-attribution-evidence-boundary.md).
+
+### Operations
+
+`Operation` is `Created`, `Modified`, or `Deleted`. A same-volume rename or move
+reported by `FileSystemWatcher` is `RenamedOrMoved` and carries `PreviousFilename` and the new
+`TargetFilename` under event 7777. Windows exposes a copied destination only as a creation,
 so a copy is truthfully emitted as event 7776/`Created`; no unsupported source-path
 claim is inferred. Moves that cross watcher or volume boundaries can likewise appear
 as a deletion plus a creation. ACL-only notifications are findings when the captured
@@ -116,11 +136,9 @@ change directory-listing metadata. It also cannot prove that a newly created fil
 a copy merely because its hash matches another file. WinFIMLog therefore reports only
 the observable destination creation and makes no copy-source or copy-out claim.
 
-Baseline finding 7795 contains `baselineId`, `source`, `scopeHash`, `change`,
-`identity`, `oldPath`, `newPath`, and `detectedAt`. With path identity, a rename
-is represented by deterministic deleted and created results rather than an
-unsupported claim of stable rename continuity.
+With path identity, a rename in baseline finding 7795 is represented by deterministic
+deleted and created results rather than an unsupported claim of stable rename continuity.
 
 ## Release-gate smoke check
 
-Run [`scripts/phase1-smoke-test.ps1`](../../scripts/phase1-smoke-test.ps1) from an elevated PowerShell prompt on the minimum supported Windows host after installing and starting the service. The script creates, changes, copies, renames, changes the ACL of, and removes files, then creates, modifies, and removes Registry data under the current user's Run key. It reads matching `WinFIM-Operational` records and fails unless IDs 7776, 7777, 7778, 7786, 7787, and 7788 are observed with the expected complex-operation evidence. The minimum-host workflow runs this operational release gate and retains all dedicated-channel exports.
+Run [`scripts/phase1-smoke-test.ps1`](../../scripts/phase1-smoke-test.ps1) from an elevated PowerShell prompt on the minimum supported Windows host after installing and starting the service. The script creates, changes, copies, renames, changes the ACL of, and removes files, then creates, modifies, and removes Registry data under the current user's Run key. It fails unless IDs 7776, 7777, 7778, 7786, 7787, and 7788 are observed with the expected complex-operation evidence. The minimum-host workflow runs this operational release gate and retains the exported channel.

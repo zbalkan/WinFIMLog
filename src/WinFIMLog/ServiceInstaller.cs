@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.ServiceProcess;
 using WinFIMLog.Integrity;
 
 namespace WinFIMLog
@@ -12,6 +13,9 @@ namespace WinFIMLog
         private const string DefaultInstallFolderName = "WinFIMLog";
         private const string Description = "A File Integrity Monitoring service that keeps track of file changes in specified folders.";
         private const string DisplayName = "WinFIMLog";
+
+        // Longer than the host's 30-second shutdown limit, which the event drain may use in full.
+        private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(60);
 
         internal static bool TryHandleCommand(string[] args)
         {
@@ -100,7 +104,7 @@ namespace WinFIMLog
             var serviceExists = ServiceExists();
             if (serviceExists)
             {
-                RunSc("stop", ServiceName);
+                StopService();
             }
 
             Directory.CreateDirectory(installDirectory);
@@ -178,6 +182,18 @@ namespace WinFIMLog
             return result.ExitCode == 0;
         }
 
+        /// <summary>Stops the service and waits until its process no longer uses its files and log.</summary>
+        /// <remarks>
+        /// sc.exe returns as soon as the stop is pending. Continuing then would copy over a running
+        /// executable during an upgrade, or remove the Event Log while events are still draining.
+        /// </remarks>
+        private static void StopService()
+        {
+            RunSc("stop", ServiceName);
+            using var service = new ServiceController(ServiceName);
+            service.WaitForStatus(ServiceControllerStatus.Stopped, StopTimeout);
+        }
+
         private static void Uninstall(string[] args)
         {
             var removeFiles = HasOption(args, "--remove-files");
@@ -185,7 +201,7 @@ namespace WinFIMLog
             var serviceExists = ServiceExists();
             if (serviceExists)
             {
-                RunSc("stop", ServiceName);
+                StopService();
             }
 
             // Key retirement is the assurance boundary for a TPM-hardened deployment. Do not

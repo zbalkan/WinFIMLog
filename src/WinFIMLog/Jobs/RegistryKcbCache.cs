@@ -6,7 +6,8 @@ namespace WinFIMLog.Jobs
 {
     internal sealed class RegistryKcbCache
     {
-        private const int DefaultCapacity = 16_384;
+        // The cache is seeded with every open key on the host, so the bound must exceed that number.
+        private const int DefaultCapacity = 131_072;
 
         private readonly int _capacity;
         private readonly Dictionary<ulong, string> _entries = [];

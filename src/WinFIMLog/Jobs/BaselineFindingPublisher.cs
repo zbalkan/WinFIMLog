@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
@@ -29,17 +28,7 @@ namespace WinFIMLog.Jobs
                 worked = true;
                 try
                 {
-                    eventSink.Write(EventContract.Create(7795, "BaselineFinding", result.Id,
-                        baseline.ScopeHash, new Dictionary<string, object?>
-                        {
-                            ["baselineId"] = baseline.Id,
-                            ["source"] = baseline.Source.ToString(),
-                            ["change"] = result.Change.ToString(),
-                            ["identity"] = result.Identity,
-                            ["oldPath"] = result.OldPath,
-                            ["newPath"] = result.NewPath,
-                            ["detectedAt"] = result.DetectedAt
-                        }));
+                    eventSink.Write(FindingEventFactory.Baseline(baseline, result));
                     repository.RecordDeliveryAttempt(result, true);
                 }
                 catch (Exception exception)

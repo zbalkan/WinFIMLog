@@ -48,7 +48,7 @@ jobs:
           $log = 'WinFIMLog'
           if ((wevtutil el) -contains $log) {
             wevtutil epl $log "$env:RUNNER_TEMP\WinFIMLog.evtx" /ow:true
-            if ($LASTEXITCODE) { throw "Could not export $log: $LASTEXITCODE" }
+            if ($LASTEXITCODE) { throw "Could not export ${log}: $LASTEXITCODE" }
           }
           else {
             Write-Warning "$log does not exist; no Event Log evidence can be exported."

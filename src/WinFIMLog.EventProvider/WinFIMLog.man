@@ -16,7 +16,8 @@
         <channels>
           <!--
             Custom isolation gives the channel its own session, because the write permission is
-            enforced only then. Writers: SYSTEM and the service SID (S-1-5-80-...).
+            enforced only then. Writers: SYSTEM and the service SID (S-1-5-80-...). Windows does not
+            enforce it against administrators.
             Readers: Administrators and Event Log Readers.
           -->
           <channel chid="Operational" name="DeltaZulu-WinFIMLog-Monitor/Operational" type="Operational" value="16" enabled="true"

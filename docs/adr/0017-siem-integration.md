@@ -49,7 +49,7 @@ the collector too, because only a host with the provider can build the readable 
 ## Operational checks
 
 After a clean install, check the channel with
-`wevtutil gl DeltaZulu-WinFIMLog-Monitor/Operational`. It must be enabled, and only SYSTEM and the
-service SID may write. `scripts/phase5-event-channel-test.ps1` performs this check.
+`wevtutil gl DeltaZulu-WinFIMLog-Monitor/Operational`. It must be enabled, and its descriptor
+must grant write access only to SYSTEM and the service SID. `scripts/phase5-event-channel-test.ps1` performs this check.
 `scripts/event-provider-test.ps1` also covers field names, hostile data, the largest event, and
 recovery after the channel was disabled.

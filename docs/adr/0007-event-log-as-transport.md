@@ -18,8 +18,9 @@ named fields without parsing the message.
 `EventWrite` reports success even when Windows does not store the event. The outbox therefore
 marks a record as delivered only after it has read the `RecordId` back from the channel.
 
-The channel uses custom isolation because Windows enforces its write permission only then. SYSTEM
-and the service SID can write; Administrators and Event Log Readers can read. The channel holds
+The channel uses custom isolation because Windows enforces its write permission only then. It allows
+SYSTEM and the service SID to write, and Administrators and Event Log Readers to read. Tests on
+Windows show that an ordinary user cannot write an event, but an administrator can. The channel holds
 128 MB and overwrites its oldest events. A collector that is offline until the channel wraps loses
 events after the local delivery boundary.
 

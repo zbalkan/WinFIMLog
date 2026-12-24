@@ -144,6 +144,7 @@ public sealed class OptionalAttributionTests
     [DataRow(@"C:\Windows\System32\reg.exe", "reg", true)]
     [DataRow(@"C:\Tools\A-very-long-program.exe", "a-very-long-pr", true)]
     [DataRow(@"C:\Windows\System32\cmd.exe", "reg", false)]
+    [DataRow(@"C:\Windows\System32\regsvr32.exe", "reg", false)]
     [DataRow(@"C:\reg\cmd.exe", "reg", false)]
     [DataRow(@"C:\Windows\System32\cmd.exe", "", false)]
     public void Image_of_a_reused_process_id_is_not_attributed(string path, string processName, bool expected) =>

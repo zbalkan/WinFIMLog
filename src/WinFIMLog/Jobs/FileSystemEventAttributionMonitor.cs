@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Parsers;
@@ -91,9 +92,17 @@ namespace WinFIMLog.Jobs
             return false;
         }
 
-        /// <summary>Whether a path belongs to the program named in a kernel event, which can be cut short.</summary>
-        internal static bool IsImageOf(string path, string? processName) => !string.IsNullOrEmpty(processName) &&
-            path.AsSpan(path.LastIndexOf('\\') + 1).StartsWith(processName, StringComparison.OrdinalIgnoreCase);
+        /// <summary>Whether a path belongs to the program named in a kernel event.</summary>
+        internal static bool IsImageOf(string path, string? processName)
+        {
+            // Windows keeps at most 14 characters of a file name in the process object.
+            const int truncatedLength = 14;
+            var fileName = path.AsSpan(path.LastIndexOf('\\') + 1);
+            return !string.IsNullOrEmpty(processName) &&
+                (Path.GetFileNameWithoutExtension(fileName).Equals(processName, StringComparison.OrdinalIgnoreCase) ||
+                 fileName.Equals(processName, StringComparison.OrdinalIgnoreCase) ||
+                 (processName.Length >= truncatedLength && fileName.StartsWith(processName, StringComparison.OrdinalIgnoreCase)));
+        }
 
         private static bool IsMutation(string opcodeName) => opcodeName is
             "Create" or "Write" or "Delete" or "Rename" or "SetInfo" or "SetInformation";
@@ -203,15 +212,17 @@ namespace WinFIMLog.Jobs
             string? image = null;
             try
             {
-                // The process can end before its event arrives, and Windows can reuse its ID.
+                // The process can end before its event arrives, and Windows can reuse its ID. The open
+                // handle keeps the ID from changing hands between the checks.
+                using var process = Process.GetProcessById(data.ProcessID);
+                _ = process.SafeHandle;
                 var current = NativeMethods.GetProcessImagePath(data.ProcessID);
-                if (current is not null && !IsImageOf(current, data.ProcessName))
+                if (current is null || !IsImageOf(current, data.ProcessName))
                 {
-                    throw new InvalidOperationException("The process ID belongs to another program.");
+                    throw new InvalidOperationException("The process could not be matched to its event.");
                 }
 
                 image = current;
-                using var process = Process.GetProcessById(data.ProcessID);
                 var user = SidUserInfoCache.Get(process);
                 username = user.Username;
                 sid = user.SID;

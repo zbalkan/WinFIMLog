@@ -38,6 +38,16 @@ namespace WinFIMLog.Jobs
             }
         }
 
+        /// <summary>Stops noting live changes, also after a listing that failed.</summary>
+        public void EndListing()
+        {
+            lock (_lock)
+            {
+                _listing = false;
+                _changedWhileListing.Clear();
+            }
+        }
+
         public void Remove(ulong handle)
         {
             if (handle != 0)
@@ -66,7 +76,7 @@ namespace WinFIMLog.Jobs
                     }
                 }
 
-                _changedWhileListing.Clear();
+                EndListing();
             }
         }
 

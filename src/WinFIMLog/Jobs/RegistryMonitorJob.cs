@@ -41,6 +41,7 @@ namespace WinFIMLog.Jobs
 
         private readonly int _pid;
 
+        private readonly Lock _listingLock = new();
         private readonly Lock _sessionLock = new();
         private readonly Settings _settings;
         private readonly ISnapshotCoordinator _snapshots;
@@ -353,6 +354,15 @@ namespace WinFIMLog.Jobs
         /// </remarks>
         private void SeedKeyCache(CancellationToken cancellationToken)
         {
+            // Listings share one session name and one record of live changes, so they must not overlap.
+            lock (_listingLock)
+            {
+                ListOpenKeys(cancellationToken);
+            }
+        }
+
+        private void ListOpenKeys(CancellationToken cancellationToken)
+        {
             try
             {
                 _keyCache.BeginListing();
@@ -391,6 +401,10 @@ namespace WinFIMLog.Jobs
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 _logger.LogError(ex, "Could not list open registry keys. Live registry changes may be missed until the next snapshot.");
+            }
+            finally
+            {
+                _keyCache.EndListing();
             }
         }
 

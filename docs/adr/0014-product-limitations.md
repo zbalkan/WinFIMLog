@@ -55,6 +55,8 @@ best-effort attribution. The following limitations remain explicit.
 
 ## Delivery and retention
 
+* A local administrator can write forged events to the WinFIMLog channel, because Windows does not
+  enforce the channel permission against administrators. Ordinary users cannot.
 * Local Event Log hand-off is the current delivery boundary. Downstream SIEM
   receipt is not acknowledged by WinFIMLog.
 * Accepted live observations and their stable envelopes share a durable outbox

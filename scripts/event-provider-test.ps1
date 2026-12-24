@@ -78,7 +78,8 @@ try {
     $stored = Get-WinFIMLogFields $record
     Assert ($stored.Count -eq 26 -and $stored.TargetFilename.Length -eq 4096 -and $stored.User.Length -eq 4096) 'the largest event is complete'
 
-    # Events are evidence, so nobody but the service may write them.
+    # Events are evidence, so ordinary users must not be able to write them. Administrators can:
+    # Windows does not enforce the channel permission against them.
     $forgery = Join-Path $env:PUBLIC "$largest.ps1"
     Set-Content $forgery @"
 param(`$Name)
@@ -92,17 +93,14 @@ try { New-WinEvent -ProviderName $provider -Id 7780 -Version 1 -Payload 'time', 
         $credential = [pscredential]::new("$env:COMPUTERNAME\WinFIMLogForger", $password)
         $shell = (Get-Process -Id $PID).Path
         Start-Process $shell -Credential $credential -WorkingDirectory $env:PUBLIC -Wait -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $forgery user"
-        & $forgery administrator
     }
     finally { Remove-LocalUser WinFIMLogForger }
     Start-Sleep -Seconds 3
-    $forged = foreach ($writer in 'user', 'administrator') {
-        # Without this file the attempt did not run and would prove nothing.
-        Write-Host "Forgery attempt: $(Get-Content "$forgery.$writer.txt" -ErrorAction Stop)"
-        if (Get-WinEvent -LogName $channel -FilterXPath "*[EventData[Data[@Name='RecordId']='$largest-$writer']]" -ErrorAction SilentlyContinue) { $writer }
-    }
+    # Without this file the attempt did not run and would prove nothing.
+    Write-Host "Forgery attempt: $(Get-Content "$forgery.user.txt" -ErrorAction Stop)"
+    $forged = Get-WinEvent -LogName $channel -FilterXPath "*[EventData[Data[@Name='RecordId']='$largest-user']]" -ErrorAction SilentlyContinue
     Remove-Item "$forgery*"
-    Assert (-not $forged) "only the service can write events (forged by: $($forged -join ', '))"
+    Assert (-not $forged) 'an ordinary user cannot write events'
 
     $before = Get-Date
     & wevtutil.exe sl $channel /e:false

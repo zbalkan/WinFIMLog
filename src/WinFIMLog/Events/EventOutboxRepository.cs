@@ -33,9 +33,19 @@ namespace WinFIMLog.Events
             item.DeliveryAttempts++;
             item.DeliveredAt = DateTimeOffset.UtcNow;
             item.LastError = null;
-            if (!context.ExecuteTransaction(() => context.EventOutbox.Update(item)))
+            try
             {
-                throw new InvalidOperationException("Could not commit Event Log delivery acknowledgement.");
+                if (!context.ExecuteTransaction(() => context.EventOutbox.Update(item)))
+                {
+                    throw new InvalidOperationException("Could not commit Event Log delivery acknowledgement.");
+                }
+            }
+            catch
+            {
+                // The record is still pending in the database. Saving it as failed must not mark it delivered.
+                item.DeliveryAttempts--;
+                item.DeliveredAt = null;
+                throw;
             }
         }
 

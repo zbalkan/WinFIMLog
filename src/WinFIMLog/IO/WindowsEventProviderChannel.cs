@@ -55,7 +55,7 @@ namespace WinFIMLog.IO
             }
         }
 
-        public IEnumerable<string> NewestRecordIds()
+        public IEnumerable<string> RecordIdsSince(DateTimeOffset time)
         {
             using var reader = new EventLogReader(new EventLogQuery(ChannelName, PathType.LogName)
             {
@@ -65,6 +65,13 @@ namespace WinFIMLog.IO
             {
                 using (record)
                 {
+                    // A clock change can end the search early. The event is then written again, which
+                    // consumers must expect. Searching the whole log on every poll would be far slower.
+                    if (record.TimeCreated is { } created && created.ToUniversalTime() < time.UtcDateTime)
+                    {
+                        yield break;
+                    }
+
                     if (EventSchemas.RecordIdIndex < record.Properties.Count &&
                         record.Properties[EventSchemas.RecordIdIndex].Value is string recordId)
                     {

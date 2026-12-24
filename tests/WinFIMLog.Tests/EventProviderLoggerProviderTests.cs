@@ -80,7 +80,7 @@ public sealed class EventProviderLoggerProviderTests
         public bool Fails { get; init; }
         public List<EventContract> Records { get; } = [];
 
-        public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds) => throw new NotSupportedException();
+        public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince) => throw new NotSupportedException();
 
         public void Write(EventContract record, bool error = false)
         {

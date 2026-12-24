@@ -10,8 +10,8 @@ namespace WinFIMLog.IO
     /// <summary>Writes records with named fields through the registered WinFIMLog event provider.</summary>
     internal sealed class EventProviderSink(IEventProviderChannel channel, TimeSpan confirmationTimeout) : IEventRecordWriter
     {
-        // Events of an earlier batch can arrive late, between this batch and the end of the log.
-        private const int AdditionalEventsToSearch = 1000;
+        // Windows stamps events with its own clock reading, which can differ slightly from the caller's.
+        private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(1);
 
         private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
 
@@ -27,14 +27,14 @@ namespace WinFIMLog.IO
         /// EventWrite reports success even when the Event Log service does not store the event, so
         /// its result is not evidence of delivery.
         /// </remarks>
-        public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds)
+        public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince)
         {
             var missing = recordIds.ToHashSet(StringComparer.Ordinal);
             var recorded = new HashSet<string>(StringComparer.Ordinal);
             var elapsed = Stopwatch.StartNew();
             while (true)
             {
-                foreach (var recordId in channel.NewestRecordIds().Take(recordIds.Count + AdditionalEventsToSearch))
+                foreach (var recordId in channel.RecordIdsSince(writtenSince - ClockTolerance))
                 {
                     if (missing.Remove(recordId))
                     {

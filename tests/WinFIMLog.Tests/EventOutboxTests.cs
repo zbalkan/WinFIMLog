@@ -81,6 +81,27 @@ public sealed class EventOutboxTests
         Assert.AreSequenceEqual(["stable", "stable"], writer.RecordIds);
     }
 
+    [TestMethod]
+    public void Uncommitted_acknowledgement_keeps_the_record_pending_and_the_publisher_running()
+    {
+        var failing = new FailingCommitContext(context);
+        var failingOutbox = new EventOutboxRepository(failing);
+        failingOutbox.Enqueue(Record("first"));
+        failingOutbox.Enqueue(Record("second"));
+        failing.CommitsToFail = 1;
+        var publisher = new EventOutboxPublisher(failingOutbox, new AcceptingWriter(), NullLogger<EventOutboxPublisher>.Instance);
+
+        var before = DateTimeOffset.UtcNow;
+        Assert.IsTrue(publisher.PublishReady());
+
+        var records = context.EventOutbox.FindAll().OrderBy(record => record.DeliveredAt is null).ToList();
+        Assert.IsNotNull(records[0].DeliveredAt);
+        Assert.IsNull(records[1].DeliveredAt);
+        Assert.AreEqual(1, records[1].DeliveryAttempts);
+        Assert.AreEqual(nameof(InvalidOperationException), records[1].LastError);
+        Assert.IsTrue(records[1].NextAttemptAt > before.AddMilliseconds(900));
+    }
+
     [TestInitialize]
     public void Initialise()
     {
@@ -181,6 +202,30 @@ public sealed class EventOutboxTests
     private static EventContract Record(string id) => EventContract.Create(7777, "FileSystemFinding", id,
         "scope", new Dictionary<string, object?> { ["TargetFilename"] = "C:\\evidence.txt" });
 
+    private sealed class AcceptingWriter : IEventRecordWriter
+    {
+        public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince) => recordIds.ToHashSet();
+
+        public void Write(EventContract record, bool error = false)
+        { }
+    }
+
+    private sealed class FailingCommitContext(ILiteDbContext inner) : ILiteDbContext
+    {
+        public ILiteCollection<BaselineMember> BaselineMembers => inner.BaselineMembers;
+        public ILiteCollection<BaselineMetadata> Baselines => inner.Baselines;
+        public int CommitsToFail { get; set; }
+        public ILiteCollection<EventOutboxRecord> EventOutbox => inner.EventOutbox;
+        public ILiteCollection<FIM.FileSystemChange> FileSystemChanges => inner.FileSystemChanges;
+        public ILiteCollection<ReconciliationResult> ReconciliationResults => inner.ReconciliationResults;
+        public ILiteCollection<FIM.RegistryChange> RegistryChanges => inner.RegistryChanges;
+
+        public void Dispose()
+        { }
+
+        public bool ExecuteTransaction(Action action) => CommitsToFail-- <= 0 && inner.ExecuteTransaction(action);
+    }
+
     private sealed class FailOnceWriter : IEventRecordWriter
     {
         private bool fail = true;
@@ -192,7 +237,7 @@ public sealed class EventOutboxTests
             if (fail) { fail = false; throw new IOException("fault injection"); }
         }
 
-        public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds) => recordIds.ToHashSet();
+        public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince) => recordIds.ToHashSet();
     }
 
     private sealed class RecordingLogger<T> : ILogger<T>

@@ -236,6 +236,20 @@ public sealed class EventProviderTests
         }
     }
 
+    [TestMethod]
+    public void Record_is_found_behind_any_number_of_newer_events()
+    {
+        var channel = new RecordingChannel();
+        var sink = new EventProviderSink(channel, TimeSpan.Zero);
+        sink.Write(FindingEventFactory.Registry(Change()));
+        for (var index = 0; index < 5_000; index++)
+        {
+            channel.Written.Add(["time", $"newer-{index}"]);
+        }
+
+        Assert.Contains("registry", sink.FindRecorded(["registry"], DateTimeOffset.UtcNow));
+    }
+
     private static RegistryChange Change() => new()
     {
         Id = "registry",
@@ -264,7 +278,7 @@ public sealed class EventProviderTests
         public bool Discards { get; set; }
         public List<IReadOnlyList<string>> Written { get; } = [];
 
-        public IEnumerable<string> NewestRecordIds() =>
+        public IEnumerable<string> RecordIdsSince(DateTimeOffset time) =>
             Written.AsEnumerable().Reverse().Select(values => values[EventSchemas.RecordIdIndex]);
 
         public void Write(ushort eventId, byte version, byte level, IReadOnlyList<string> values)

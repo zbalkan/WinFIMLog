@@ -10,7 +10,6 @@ $serviceSid = (sc.exe showsid WinFIMLog | Select-String 'S-1-5-80-[0-9-]+').Matc
 # An access mask may combine rights, so every entry is checked for the write right, 0x2.
 $writers = [regex]::Matches($access, '\(([^)]*)\)') | ForEach-Object {
     $type, $null, $mask, $null, $null, $account = $_.Groups[1].Value -split ';'
-    if ($type -eq 'D') { return }
     if ($type -ne 'A' -or $mask -notmatch '^0x[0-9a-f]+$') { throw "$WinFIMLogChannel has an access entry that cannot be checked: $($_.Value)" }
     if ([Convert]::ToInt64($mask, 16) -band 2) { $account }
 } | Sort-Object

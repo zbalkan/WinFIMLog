@@ -26,6 +26,21 @@ public sealed class FileChangeTimeTests
     public void Unknown_change_time_keeps_the_evidence() => Assert.IsTrue(FileChangeTime.Confirms(null, Notified));
 
     [TestMethod]
+    [DataRow(long.MinValue)]
+    [DataRow(-1)]
+    [DataRow(0)]
+    [DataRow(2650467744000000000)]
+    [DataRow(long.MaxValue)]
+    public void Forged_impossible_time_is_unknown_and_does_not_throw(long fileTime) =>
+        Assert.IsNull(FileChangeTime.FromFileTime(fileTime));
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2650467743999999999)]
+    public void Every_valid_time_is_converted(long fileTime) =>
+        Assert.AreEqual(fileTime, FileChangeTime.FromFileTime(fileTime)!.Value.UtcDateTime.ToFileTimeUtc());
+
+    [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     public void Reading_keeps_the_change_time_and_every_metadata_change_moves_it()
     {

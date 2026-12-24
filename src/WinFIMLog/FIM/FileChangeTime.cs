@@ -39,15 +39,16 @@ namespace WinFIMLog.FIM
             using var handle = CreateFile(path, readAttributes, shareAll, 0, openExisting,
                 backupSemanticsAndOpenReparsePoint, 0);
             FileBasicInformation information;
-            if (handle.IsInvalid ||
-                !GetFileInformationByHandleEx(handle, fileBasicInfo, &information, (uint)sizeof(FileBasicInformation)) ||
-                information.ChangeTime <= 0)
-            {
-                return null;
-            }
-
-            return DateTimeOffset.FromFileTime(information.ChangeTime);
+            return !handle.IsInvalid &&
+                GetFileInformationByHandleEx(handle, fileBasicInfo, &information, (uint)sizeof(FileBasicInformation))
+                ? FromFileTime(information.ChangeTime) : null;
         }
+
+        /// <summary>Converts a stored time, or returns null for one that is not a valid date.</summary>
+        /// <remarks>The value comes from the file system, where a program can store any number.</remarks>
+        internal static DateTimeOffset? FromFileTime(long fileTime) =>
+            fileTime > 0 && fileTime <= DateTime.MaxValue.Ticks - DateTime.FromFileTimeUtc(0).Ticks
+                ? new DateTimeOffset(DateTime.FromFileTimeUtc(fileTime)) : null;
 
         [LibraryImport("kernel32", EntryPoint = "CreateFileW", StringMarshalling = StringMarshalling.Utf16)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

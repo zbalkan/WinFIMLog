@@ -42,6 +42,13 @@ namespace WinFIMLog.FIM
                     }
                 }
 
+                if (notification.Category is ChangeCategory.Created or ChangeCategory.Deleted)
+                {
+                    // Attribute and size notifications come from another watcher and can arrive first.
+                    output.RemoveAll(item => item.NeedsConfirmation &&
+                        string.Equals(item.FullPath, notification.FullPath, StringComparison.OrdinalIgnoreCase));
+                }
+
                 output.Add(notification);
             }
 

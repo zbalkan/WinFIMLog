@@ -42,6 +42,20 @@ public sealed class FileSystemNotificationWindowTests
         Assert.HasCount(2, records);
     }
 
+    [TestMethod]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(false, false)]
+    public void One_certain_change_makes_the_folded_change_certain(bool firstUncertain, bool secondUncertain)
+    {
+        var records = FileSystemNotificationWindow.Normalize([
+            Notification(@"C:\file.txt", ChangeCategory.Changed) with { NeedsConfirmation = firstUncertain },
+            Notification(@"C:\file.txt", ChangeCategory.Changed) with { NeedsConfirmation = secondUncertain }]);
+
+        Assert.HasCount(1, records);
+        Assert.IsFalse(records[0].NeedsConfirmation);
+    }
+
     private static RawFileSystemNotification Notification(string path, ChangeCategory category) =>
         new(@"C:\", path, category, DateTimeOffset.UtcNow);
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
 using WinFIMLog.IO.Security;
 
 namespace WinFIMLog.Snapshots
@@ -25,12 +26,12 @@ namespace WinFIMLog.Snapshots
             Func<string, IEnumerable<string>> enumerateChildren) : this(hashLimitMb, isIncluded) =>
             this.enumerateChildren = enumerateChildren;
 
-        public IReadOnlyList<BaselineMember> Capture(IEnumerable<string> roots)
+        public IReadOnlyList<BaselineMember> Capture(IEnumerable<string> roots, CancellationToken cancellationToken = default)
         {
             var output = new List<BaselineMember>();
             foreach (var root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                CaptureTree(root, output);
+                CaptureTree(root, output, cancellationToken);
             }
 
             return output;
@@ -82,12 +83,13 @@ namespace WinFIMLog.Snapshots
         /// streamed onto it rather than materialized as an array so wide directories do not cause
         /// large temporary allocations and already-yielded children survive late enumeration errors.
         /// </remarks>
-        private void CaptureTree(string root, List<BaselineMember> output)
+        private void CaptureTree(string root, List<BaselineMember> output, CancellationToken cancellationToken)
         {
             var pending = new Stack<string>();
             pending.Push(root);
             while (pending.Count > 0)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 CaptureNode(pending.Pop(), output, pending);
             }
         }

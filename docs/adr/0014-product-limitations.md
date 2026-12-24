@@ -23,6 +23,8 @@ best-effort attribution. The following limitations remain explicit.
 * Cursorless filesystem capture proves consecutive agreement, not a transactional
   point-in-time volume image. A scope that continues changing is rejected and
   retried rather than published as complete.
+* The filesystem scan runs in the Windows background mode, so it gives way to other programs and
+  takes longer. On a host with many monitored files, the first baseline can take hours.
 * Path is the current entity identity. Rename and delete/recreate continuity is
   therefore not authoritative; snapshot comparison reports path creation and
   deletion, while live rename evidence may carry old/new paths.

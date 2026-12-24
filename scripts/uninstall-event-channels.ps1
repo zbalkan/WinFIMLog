@@ -3,5 +3,10 @@ $ErrorActionPreference = 'Stop'
 # Remove the consolidated log and obsolete split logs from earlier installations.
 'WinFIMLog','WinFIM-Diagnostic','WinFIM-Baseline','WinFIM-Operational',
 'WinFIMLog-Diagnostic','WinFIMLog-Baseline','WinFIMLog-Operational' | ForEach-Object {
-    if ([Diagnostics.EventLog]::Exists($_)) { Remove-EventLog -LogName $_ }
+    if ([Diagnostics.EventLog]::Exists($_)) {
+        # Removal clears the log first. The installed descriptor lets Administrators only read it.
+        & wevtutil.exe sl $_ '/ca:O:BAG:SYD:(A;;0xf0007;;;SY)(A;;0x7;;;BA)'
+        if ($LASTEXITCODE) { throw "Could not get access to remove ${_}: $LASTEXITCODE" }
+        Remove-EventLog -LogName $_
+    }
 }

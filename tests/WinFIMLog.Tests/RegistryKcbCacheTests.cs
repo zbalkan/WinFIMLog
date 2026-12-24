@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.Jobs;
 
@@ -45,6 +47,36 @@ public sealed class RegistryKcbCacheTests
                                   (cache.TryGet(2, out _) ? 1 : 0);
         Assert.AreEqual(1, retainedOldMappings);
         Assert.IsTrue(cache.TryGet(3, out _));
+    }
+
+    [TestMethod]
+    public void SeedingKeepsEveryOpenKeyEvenAboveTheInitialCapacity()
+    {
+        var cache = new RegistryKcbCache(2);
+        var openKeys = Enumerable.Range(1, 100)
+            .Select(handle => KeyValuePair.Create((ulong)handle, $"key-{handle}")).ToList();
+
+        cache.Seed(openKeys);
+
+        Assert.IsTrue(openKeys.All(key => cache.TryGet(key.Key, out var path) && path == key.Value));
+    }
+
+    [TestMethod]
+    public void LiveChangesDuringTheListingAreNotOverwritten()
+    {
+        var cache = new RegistryKcbCache(2);
+        cache.Update(1, "deleted");
+        cache.BeginListing();
+        cache.Remove(1);
+        cache.Update(2, "reused");
+
+        cache.Seed([new(1, "deleted"), new(2, "old"), new(3, "three"), new(4, "four")]);
+
+        Assert.IsFalse(cache.TryGet(1, out _));
+        Assert.IsTrue(cache.TryGet(2, out var path));
+        Assert.AreEqual("reused", path);
+        Assert.IsTrue(cache.TryGet(3, out _));
+        Assert.IsTrue(cache.TryGet(4, out _));
     }
 
     [TestMethod]

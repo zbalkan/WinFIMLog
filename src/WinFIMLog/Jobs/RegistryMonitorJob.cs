@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,6 +29,8 @@ namespace WinFIMLog.Jobs
 
         private const NtKeywords TraceFlags = NtKeywords.Registry;
 
+        private static readonly TimeSpan RundownStartTimeout = TimeSpan.FromSeconds(5);
+
         private static readonly TimeSpan RundownTimeout = TimeSpan.FromSeconds(30);
 
         private readonly IHealthReporter _health;
@@ -38,6 +41,7 @@ namespace WinFIMLog.Jobs
 
         private readonly int _pid;
 
+        private readonly Lock _listingLock = new();
         private readonly Lock _sessionLock = new();
         private readonly Settings _settings;
         private readonly ISnapshotCoordinator _snapshots;
@@ -67,7 +71,8 @@ namespace WinFIMLog.Jobs
             using var session = CreateSession();
 
             // The main session already buffers events, so no handle can appear unseen in between.
-            SeedKeyCache();
+            // The caller holds the lifecycle lock until the first await, so the wait must not block it.
+            await Task.Run(() => SeedKeyCache(cancellationToken), cancellationToken);
             lock (_sessionLock)
             {
                 _session = session;
@@ -78,9 +83,9 @@ namespace WinFIMLog.Jobs
                 await using var cancellationRegistration = cancellationToken.Register(() => session.Stop());
                 _logger.LogInformation("Started ETW session '{SessionName}' for Registry changes.", ETWSessionName);
                 sourceStarted?.Invoke();
-                await using var lossPoll = new Timer(_ => ReportEventLoss(session), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+                await using var lossPoll = new Timer(_ => ReportEventLoss(session, cancellationToken), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
                 await Task.Run(session.Source.Process, CancellationToken.None);
-                ReportEventLoss(session);
+                ReportEventLoss(session, cancellationToken);
             }
             finally
             {
@@ -319,7 +324,7 @@ namespace WinFIMLog.Jobs
             }
         }
 
-        private void ReportEventLoss(TraceEventSession session)
+        private void ReportEventLoss(TraceEventSession session, CancellationToken cancellationToken)
         {
             var total = session.Source.EventsLost;
             var previous = Interlocked.Exchange(ref _reportedEventsLost, total);
@@ -328,7 +333,13 @@ namespace WinFIMLog.Jobs
                 // Loss can include a KCB delete. Discard potentially stale handle bindings;
                 // the snapshot requested below is the authoritative recovery path.
                 _keyCache.Clear();
-                SeedKeyCache();
+                try
+                {
+                    SeedKeyCache(cancellationToken);
+                }
+                catch (OperationCanceledException)
+                { /* Monitoring is stopping, but the loss is still reported. */ }
+
                 _health.CoverageGap("RegistryETW", "ConfiguredRegistryKeys", "EventsLost", total - previous);
                 _snapshots.RequestRegistrySnapshot("Registry ETW events lost", "ConfiguredRegistryKeys");
             }
@@ -341,10 +352,20 @@ namespace WinFIMLog.Jobs
         /// always among these keys. Without them, a change made relative to a root handle has no
         /// absolute path, cannot be matched to the monitored scope, and is dropped.
         /// </remarks>
-        private void SeedKeyCache()
+        private void SeedKeyCache(CancellationToken cancellationToken)
+        {
+            // Listings share one session name and one record of live changes, so they must not overlap.
+            lock (_listingLock)
+            {
+                ListOpenKeys(cancellationToken);
+            }
+        }
+
+        private void ListOpenKeys(CancellationToken cancellationToken)
         {
             try
             {
+                _keyCache.BeginListing();
                 using var rundown = new TraceEventSession(RundownSessionName)
                 {
                     StopOnDispose = true,
@@ -353,25 +374,37 @@ namespace WinFIMLog.Jobs
                 rundown.EnableKernelProvider(TraceFlags);
                 var kernel = new KernelTraceEventParser(rundown.Source,
                     KernelTraceEventParser.ParserTrackingOptions.None);
-                var count = 0;
-                kernel.RegistryKCBRundownEnd += data =>
-                {
-                    count++;
-                    UpdateCache(data);
-                };
+                var openKeys = new List<KeyValuePair<ulong, string>>();
+                kernel.RegistryKCBRundownEnd += data => openKeys.Add(new(data.KeyHandle, data.KeyName));
 
-                var processing = Task.Run(rundown.Source.Process);
+                // The keys arrive when the session stops, so its events must already be read by then.
+                // The first event of any kind proves that. A silent host is only delayed.
+                var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                rundown.Source.AllEvents += _ => reading.TrySetResult();
+                var processing = Task.Run(rundown.Source.Process, CancellationToken.None);
+                _ = reading.Task.Wait(RundownStartTimeout, cancellationToken);
                 rundown.Stop();
-                if (!processing.Wait(RundownTimeout))
+                if (!processing.Wait(RundownTimeout, cancellationToken))
                 {
                     throw new TimeoutException("The registry key rundown did not finish.");
                 }
 
-                _logger.LogInformation("Resolved {KeyCount} registry keys that were already open.", count);
+                // The root keys are always open, so an empty list means that the rundown was missed.
+                if (openKeys.Count == 0)
+                {
+                    throw new InvalidOperationException("The registry key rundown was empty.");
+                }
+
+                _keyCache.Seed(openKeys);
+                _logger.LogInformation("Resolved {KeyCount} registry keys that were already open.", openKeys.Count);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 _logger.LogError(ex, "Could not list open registry keys. Live registry changes may be missed until the next snapshot.");
+            }
+            finally
+            {
+                _keyCache.EndListing();
             }
         }
 

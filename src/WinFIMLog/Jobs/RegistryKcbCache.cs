@@ -6,10 +6,11 @@ namespace WinFIMLog.Jobs
 {
     internal sealed class RegistryKcbCache
     {
-        // The cache is seeded with every open key on the host, so the bound must exceed that number.
         private const int DefaultCapacity = 131_072;
 
-        private readonly int _capacity;
+        private readonly HashSet<ulong> _changedWhileListing = [];
+        private int _capacity;
+        private bool _listing;
         private readonly Dictionary<ulong, string> _entries = [];
         private readonly Lock _lock = new();
 
@@ -27,6 +28,26 @@ namespace WinFIMLog.Jobs
             }
         }
 
+        /// <summary>Starts to note live changes, which are newer than the listing passed to <see cref="Seed"/>.</summary>
+        public void BeginListing()
+        {
+            lock (_lock)
+            {
+                _changedWhileListing.Clear();
+                _listing = true;
+            }
+        }
+
+        /// <summary>Stops noting live changes, also after a listing that failed.</summary>
+        public void EndListing()
+        {
+            lock (_lock)
+            {
+                _listing = false;
+                _changedWhileListing.Clear();
+            }
+        }
+
         public void Remove(ulong handle)
         {
             if (handle != 0)
@@ -34,7 +55,28 @@ namespace WinFIMLog.Jobs
                 lock (_lock)
                 {
                     _entries.Remove(handle);
+                    NoteChange(handle);
                 }
+            }
+        }
+
+        /// <summary>Adds every key that is open on the host and raises the bound if it is too small for them.</summary>
+        public void Seed(IReadOnlyCollection<KeyValuePair<ulong, string>> openKeys)
+        {
+            lock (_lock)
+            {
+                // Twice the number of open keys leaves room for keys that are opened later.
+                _capacity = Math.Max(_capacity, checked(_entries.Count + openKeys.Count * 2));
+                _listing = false;
+                foreach (var (handle, path) in openKeys)
+                {
+                    if (!_changedWhileListing.Contains(handle))
+                    {
+                        Update(handle, path);
+                    }
+                }
+
+                EndListing();
             }
         }
 
@@ -70,6 +112,15 @@ namespace WinFIMLog.Jobs
                 }
 
                 _entries[handle] = path;
+                NoteChange(handle);
+            }
+        }
+
+        private void NoteChange(ulong handle)
+        {
+            if (_listing)
+            {
+                _changedWhileListing.Add(handle);
             }
         }
     }

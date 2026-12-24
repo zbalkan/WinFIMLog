@@ -11,18 +11,20 @@ Attribution is optional evidence attached to an observation. It is never a corre
 
 | Evidence | Meaning |
 |---|---|
-| Process identity | A kernel process instance identified by PID **and** `ProcessSequenceNumber`; PID alone is not an identity. |
+| Process identity | A kernel process instance identified by PID **and** the time of the event; PID alone is not an identity. |
 | Token subject | The native subject SID/name in a Security audit record. This can describe an impersonating subject where process-level ETW cannot. |
 | Inferred user | A user obtained by opening a process token after an event. It is a best-effort inference, not the event's native subject. |
 | Unavailable evidence | The source supplied a reference, but rundown, process lifetime, access rights, audit policy, or channel access prevented collection. |
 
-Every filesystem finding carries `attributionStatus`, `attributionMethod`, `attributionConfidence`, `attributionSourceTimestamp`, `attributionMissingReason`, and (when supplied) `processSequenceNumber`. `Attributed` means the event joined a reuse-safe process instance. `Unattributed` means no event correlated. `Unavailable` means referenced evidence could not be retrieved. `RundownMissing` means the mandatory start-of-session process capture did not supply an instance. `ImpersonationAmbiguous` means process identity is known but is insufficient to claim the acting token subject. Findings remain present in every state.
+Every filesystem finding carries `AttributionStatus`, `AttributionMethod`, `AttributionConfidence`, `AttributionSourceTimestamp` and `AttributionMissingReason`. `Attributed` means the event joined a reuse-safe process instance. `Unattributed` means no event correlated. `Unavailable` means referenced evidence could not be retrieved. `RundownMissing` means the mandatory start-of-session process capture did not supply an instance. `ImpersonationAmbiguous` means process identity is known but is insufficient to claim the acting token subject. Findings remain present in every state.
 
 ## Kernel ETW tier
 
-The existing kernel session enables process start/stop, process rundown, FileIO, and FileIOInit events. Startup explicitly requests capture state before file correlation is trusted. File activity joins the process index on `(PID, ProcessSequenceNumber)`, so reuse of a numeric PID cannot select a different process instance. Process exit removes only that exact instance.
+The existing kernel session enables process start/stop, process rundown, FileIO, and FileIOInit events. The rundown lists the processes that already run when the session starts. Windows kernel events carry no unique process number, so file activity joins the process that had the PID at the time of the file event. Process and file events come from one session with one clock, so a reused PID cannot select a different process. A process that has ended stays available for its earlier file events until another process gets the same PID.
 
-The source timestamp is the ETW timestamp. Confidence is `High` only for a sequence-number join and `None` for missing evidence. Opening the process token can still fail after exit or through access denial; the kernel instance remains useful while inferred username fields remain empty.
+The source timestamp is the ETW timestamp. Confidence is `High` when the process wrote, renamed, deleted or changed the file, `Low` when it was only seen opening it, and `None` for missing evidence. The join between a notification and a kernel event uses the path. The last process that changed a path is kept for ten seconds, and a reader does not replace it in that time. Two processes that change the same file in quick succession can therefore be confused.
+
+The process token is opened after the event. This can fail after exit or through access denial; the program name remains useful while the user and the image path remain empty.
 
 Ordinary kernel process attribution is **not impersonation-safe**. It identifies the process, not necessarily the effective token on the thread which performed an operation. Consumers must not reinterpret a process account as a native subject.
 

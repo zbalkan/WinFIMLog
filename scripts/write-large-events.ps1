@@ -27,7 +27,7 @@ foreach ($length in $ValueLength) {
     $long = 'x' * $length
     # Field order of the FileSystemFinding template, with every other field at a realistic maximum.
     $values = @('2026-12-24T12:00:00.0000000+00:00', "$RecordId-$length", ('s' * 71), 'RenamedOrMoved', $long, $long, 'ReparsePoint',
-        ('h' * 64), ('h' * 64), ('1' * 19), ('1' * 19), $long, $long) + @('m' * 32) * 8 + @(('1' * 10), ('p' * 255), $long, ('S' * 184), $long)
+        ('h' * 64), ('h' * 64), ('1' * 19), ('1' * 19), $long, $long) + @('m' * 32) * 7 + @(('1' * 10), ('p' * 255), $long, ('S' * 184), $long)
     $result = [RawEvent]::Write('6B0C1F3E-6C0F-4F0B-9D0B-6D7E0B6B7A51', 7777, $values)
     "length $length, payload $(2 * (($values -join '0').Length + 1)) bytes, result $result" | Add-Content $ResultPath
     Start-Sleep -Milliseconds 1200

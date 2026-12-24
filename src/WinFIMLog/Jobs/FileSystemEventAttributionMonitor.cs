@@ -24,6 +24,8 @@ namespace WinFIMLog.Jobs
         // kernel logger on every service restart.
         internal static readonly string SessionName = "WinFIMLog-FileIO";
 
+        // The kernel reports every open under this name, not only the creation of a file.
+        private const string OpenOpcode = "Create";
         private const string LegacySessionNamePrefix = "WinFIMLog-FileIO-";
         private static readonly TimeSpan AttributionLifetime = TimeSpan.FromSeconds(10);
 
@@ -105,26 +107,22 @@ namespace WinFIMLog.Jobs
         }
 
         private static bool IsMutation(string opcodeName) => opcodeName is
-            "Create" or "Write" or "Delete" or "Rename" or "SetInfo" or "SetInformation";
+            OpenOpcode or "Write" or "Delete" or "Rename" or "SetInfo" or "SetInformation";
 
-        private static ulong? ReadSequence(TraceEvent data)
+        private void EndProcess(ProcessTraceData data) =>
+            _processes.End(data.ProcessID, new DateTimeOffset(data.TimeStamp));
+
+        /// <summary>Asks Windows to hand over the file events that it still holds in its buffers.</summary>
+        /// <remarks>Windows does this by itself only about once per second.</remarks>
+        internal void Flush()
         {
-            var value = data.PayloadByName("ProcessSequenceNumber");
-            if (value == null)
+            try
             {
-                return null;
+                _session?.Flush();
             }
-
-            try { return Convert.ToUInt64(value); }
-            catch (Exception) { return null; }
-        }
-
-        private void EndProcess(ProcessTraceData data)
-        {
-            var sequence = ReadSequence(data);
-            if (sequence != null)
+            catch (Exception exception)
             {
-                _processes.End(data.ProcessID, sequence.Value);
+                _logger.LogDebug(exception, "Could not flush the file attribution session.");
             }
         }
 
@@ -177,36 +175,32 @@ namespace WinFIMLog.Jobs
                 return;
             }
 
-            var sequence = ReadSequence(data);
-            if (sequence == null)
+            var isChange = !string.Equals(data.OpcodeName, OpenOpcode, StringComparison.Ordinal);
+            if (!isChange && TryGet(path, out var known) &&
+                (known.IsChange || known.Status == AttributionStatus.Attributed))
             {
-                _attributions[path] = Attribution.Missing(data.ProcessID, data.TimeStamp,
-                    _processes.RundownComplete ? "ProcessSequenceNumberMissing" : "ProcessRundownMissing");
+                // Opening a file says little: a later reader must not replace who changed it.
                 return;
             }
 
-            if (_processes.TryResolve(data.ProcessID, sequence.Value, out var processEvidence))
+            var timestamp = new DateTimeOffset(data.TimeStamp);
+            if (_processes.TryResolve(data.ProcessID, timestamp, out var process))
             {
-                _attributions[path] = new Attribution(data.ProcessID, sequence,
-                    processEvidence.ProcessName, DateTime.UtcNow, new DateTimeOffset(data.TimeStamp),
-                    processEvidence.Username, processEvidence.UserSid, AttributionStatus.Attributed, null,
-                    processEvidence.Image);
+                _attributions[path] = new Attribution(data.ProcessID, isChange, process.ProcessName,
+                    DateTime.UtcNow, timestamp, process.Username, process.UserSid,
+                    AttributionStatus.Attributed, null, process.Image);
                 return;
             }
 
-            _attributions[path] = new Attribution(data.ProcessID, sequence,
-                data.ProcessName ?? string.Empty, DateTime.UtcNow, new DateTimeOffset(data.TimeStamp),
-                null, null, AttributionStatus.Unavailable, "ProcessInstanceNotFound");
+            _attributions[path] = _processes.RundownComplete
+                ? new Attribution(data.ProcessID, isChange, data.ProcessName ?? string.Empty, DateTime.UtcNow,
+                    timestamp, null, null, AttributionStatus.Unavailable, "ProcessInstanceNotFound")
+                : new Attribution(data.ProcessID, isChange, string.Empty, DateTime.UtcNow,
+                    timestamp, null, null, AttributionStatus.RundownMissing, "ProcessRundownMissing");
         }
 
         private void RecordProcess(ProcessTraceData data)
         {
-            var sequence = ReadSequence(data);
-            if (sequence == null)
-            {
-                return;
-            }
-
             string? username = null;
             string? sid = null;
             string? image = null;
@@ -229,9 +223,10 @@ namespace WinFIMLog.Jobs
             }
             catch (Exception) { /* The kernel identity remains useful after process exit/access denial. */ }
 
-            _processes.Record(new ProcessInstanceEvidence(data.ProcessID, sequence.Value,
-                data.ProcessName ?? string.Empty, new DateTimeOffset(data.TimeStamp), username, sid, image));
-            if (string.Equals(data.OpcodeName, "DCStart", StringComparison.OrdinalIgnoreCase))
+            var wasRunning = string.Equals(data.OpcodeName, "DCStart", StringComparison.OrdinalIgnoreCase);
+            _processes.Record(new ProcessInstanceEvidence(data.ProcessID, data.ProcessName ?? string.Empty,
+                wasRunning ? DateTimeOffset.MinValue : new DateTimeOffset(data.TimeStamp), username, sid, image));
+            if (wasRunning)
             {
                 _processes.MarkRundownComplete();
             }
@@ -271,7 +266,7 @@ namespace WinFIMLog.Jobs
         // and allocate queue nodes or async state while providing no additional backpressure to ETW.
         internal readonly record struct Attribution(
             int ProcessID,
-            ulong? ProcessSequenceNumber,
+            bool IsChange,
             string ProcessName,
             DateTime RecordedAt,
             DateTimeOffset SourceTimestamp,
@@ -279,13 +274,6 @@ namespace WinFIMLog.Jobs
             string? UserSID,
             AttributionStatus Status,
             string? MissingReason,
-            string? Image = null)
-        {
-            internal static Attribution Missing(int processId, DateTime timestamp, string reason) =>
-                new(processId, null, string.Empty, DateTime.UtcNow, new DateTimeOffset(timestamp),
-                    null, null,
-                    reason == "ProcessRundownMissing" ? AttributionStatus.RundownMissing : AttributionStatus.Unavailable,
-                    reason);
-        }
+            string? Image = null);
     }
 }

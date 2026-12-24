@@ -11,6 +11,8 @@ namespace WinFIMLog.Jobs
 {
     internal sealed class FileSystemEnrichmentWorker : BackgroundService
     {
+        // Time for the flushed file events to arrive. It is spent once per batch, not per event.
+        private static readonly TimeSpan FlushDelay = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan NormalizationWindow = TimeSpan.FromMilliseconds(75);
         private readonly FileSystemEventAttributionMonitor _attribution;
         private readonly FileSystemCaptureQueue _capture;
@@ -62,6 +64,9 @@ namespace WinFIMLog.Jobs
                     pending.Add(raw);
                 }
 
+                _attribution.Flush();
+                await Task.Delay(FlushDelay, CancellationToken.None);
+
                 var succeeded = true;
                 foreach (var raw in FileSystemNotificationWindow.Normalize(pending))
                 {
@@ -108,10 +113,10 @@ namespace WinFIMLog.Jobs
                     change.Image = attribution.Image;
                     change.Username = attribution.Username;
                     change.UserSID = attribution.UserSID;
-                    change.ProcessSequenceNumber = attribution.ProcessSequenceNumber;
                     change.AttributionStatus = attribution.Status;
-                    change.AttributionMethod = "KernelETWProcessSequence";
-                    change.AttributionConfidence = attribution.Status == AttributionStatus.Attributed ? "High" : "None";
+                    change.AttributionMethod = "KernelETWProcessLifetime";
+                    change.AttributionConfidence = attribution.Status != AttributionStatus.Attributed ? "None"
+                        : attribution.IsChange ? "High" : "Low";
                     change.AttributionSourceTimestamp = attribution.SourceTimestamp;
                     change.AttributionMissingReason = attribution.MissingReason;
                     break;
@@ -121,7 +126,7 @@ namespace WinFIMLog.Jobs
 
             if (change.AttributionStatus == AttributionStatus.Unattributed)
             {
-                change.AttributionMethod = "KernelETWProcessSequence";
+                change.AttributionMethod = "KernelETWProcessLifetime";
                 change.AttributionConfidence = "None";
                 change.AttributionMissingReason = "NoCorrelatedFileEvent";
             }

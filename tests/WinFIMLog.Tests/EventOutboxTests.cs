@@ -91,6 +91,7 @@ public sealed class EventOutboxTests
         failing.CommitsToFail = 1;
         var publisher = new EventOutboxPublisher(failingOutbox, new AcceptingWriter(), NullLogger<EventOutboxPublisher>.Instance);
 
+        var before = DateTimeOffset.UtcNow;
         Assert.IsTrue(publisher.PublishReady());
 
         var records = context.EventOutbox.FindAll().OrderBy(record => record.DeliveredAt is null).ToList();
@@ -98,7 +99,7 @@ public sealed class EventOutboxTests
         Assert.IsNull(records[1].DeliveredAt);
         Assert.AreEqual(1, records[1].DeliveryAttempts);
         Assert.AreEqual(nameof(InvalidOperationException), records[1].LastError);
-        Assert.IsTrue(records[1].NextAttemptAt > DateTimeOffset.UtcNow.AddSeconds(-1));
+        Assert.IsTrue(records[1].NextAttemptAt > before.AddMilliseconds(900));
     }
 
     [TestInitialize]

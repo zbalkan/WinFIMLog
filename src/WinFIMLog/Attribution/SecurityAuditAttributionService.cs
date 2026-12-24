@@ -115,14 +115,14 @@ namespace WinFIMLog.Attribution
                     record?.RecordId?.ToString() ?? Guid.NewGuid().ToString("N"), settings.ScopeHash,
                     new Dictionary<string, object?>
                     {
-                        ["nativeEventId"] = record?.Id,
-                        ["provider"] = record?.ProviderName,
-                        ["subjectUserSid"] = data.GetValueOrDefault("SubjectUserSid"),
-                        ["subjectUserName"] = data.GetValueOrDefault("SubjectUserName"),
-                        ["objectName"] = data.GetValueOrDefault("ObjectName") ?? data.GetValueOrDefault("KeyName"),
-                        ["oldValue"] = data.GetValueOrDefault("OldValue"),
-                        ["newValue"] = data.GetValueOrDefault("NewValue"),
-                        ["nativeEvidence"] = xml
+                        ["NativeEventId"] = record?.Id,
+                        ["NativeProvider"] = record?.ProviderName,
+                        ["SubjectUserSid"] = data.GetValueOrDefault("SubjectUserSid"),
+                        ["SubjectUserName"] = data.GetValueOrDefault("SubjectUserName"),
+                        ["ObjectName"] = data.GetValueOrDefault("ObjectName") ?? data.GetValueOrDefault("KeyName"),
+                        ["OldValue"] = data.GetValueOrDefault("OldValue"),
+                        ["NewValue"] = data.GetValueOrDefault("NewValue"),
+                        ["NativeEvidence"] = xml
                     }));
             }
             catch (Exception exception)

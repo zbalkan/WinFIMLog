@@ -32,16 +32,8 @@ namespace WinFIMLog.Jobs
                 }
                 try
                 {
-                    var record = item.ToEventContract();
-                    writer.Write(record, item.Error);
-                    if (writer.NeedsConfirmation(record))
-                    {
-                        unconfirmed.Add(item);
-                    }
-                    else
-                    {
-                        outbox.Delivered(item);
-                    }
+                    writer.Write(item.ToEventContract(), item.Error);
+                    unconfirmed.Add(item);
                 }
                 catch (Exception exception)
                 {

@@ -78,7 +78,7 @@ public sealed class LatestStateProjectionTests
             Assert.IsTrue(context.FileSystemChanges.Exists(x => x.Entity == "C:\\new.txt"));
             var record = context.EventOutbox.FindById("rename");
             Assert.AreEqual((ushort)7777, record.EventId);
-            Assert.AreEqual("RenamedOrMoved", record.Fields["operation"]);
+            Assert.AreEqual("RenamedOrMoved", record.Fields["Operation"]);
         }
         finally
         {

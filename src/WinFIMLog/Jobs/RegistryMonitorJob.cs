@@ -7,6 +7,7 @@ using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Microsoft.Diagnostics.Tracing.Session;
 using Microsoft.Extensions.Logging;
 using WinFIMLog.FIM;
+using WinFIMLog.Health;
 using WinFIMLog.Snapshots;
 using WinFIMLog.Utils;
 using NtKeywords = Microsoft.Diagnostics.Tracing.Parsers.KernelTraceEventParser.Keywords;
@@ -29,6 +30,7 @@ namespace WinFIMLog.Jobs
 
         private static readonly TimeSpan RundownTimeout = TimeSpan.FromSeconds(30);
 
+        private readonly IHealthReporter _health;
         private readonly RegistryKcbCache _keyCache = new();
         private readonly ILogger _logger;
 
@@ -43,13 +45,15 @@ namespace WinFIMLog.Jobs
         private long _reportedEventsLost;
         private TraceEventSession? _session;
 
-        public RegistryMonitorJob(ILogger logger, IBuffer<RegistryChange> regStore, Settings settings, ISnapshotCoordinator snapshots)
+        public RegistryMonitorJob(ILogger logger, IBuffer<RegistryChange> regStore, Settings settings, ISnapshotCoordinator snapshots,
+            IHealthReporter health)
         {
             _logger = logger;
             _pid = Environment.ProcessId;
             _messageStore = regStore;
             _settings = settings;
             _snapshots = snapshots;
+            _health = health;
         }
 
         /// <summary>
@@ -325,7 +329,7 @@ namespace WinFIMLog.Jobs
                 // the snapshot requested below is the authoritative recovery path.
                 _keyCache.Clear();
                 SeedKeyCache();
-                _logger.LogError(7791, "COVERAGE GAP Source=RegistryETW Scope=ConfiguredRegistryKeys Reason=EventsLost LostCount={LostCount}", total - previous);
+                _health.CoverageGap("RegistryETW", "ConfiguredRegistryKeys", "EventsLost", total - previous);
                 _snapshots.RequestRegistrySnapshot("Registry ETW events lost", "ConfiguredRegistryKeys");
             }
         }

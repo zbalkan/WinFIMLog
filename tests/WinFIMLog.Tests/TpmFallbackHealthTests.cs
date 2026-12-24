@@ -31,7 +31,7 @@ public sealed class TpmFallbackHealthTests
 
             Assert.IsNotNull(sink.Record);
             Assert.AreEqual("TpmIntegrityUnavailable", sink.Record.RecordType);
-            Assert.AreEqual((int)BaselineAlgorithm.RegistryV2, sink.Record.Fields["fallbackAlgorithm"]);
+            Assert.AreEqual((int)BaselineAlgorithm.RegistryV2, sink.Record.Fields["FallbackAlgorithm"]);
             Assert.IsTrue(sink.Error);
         }
         finally

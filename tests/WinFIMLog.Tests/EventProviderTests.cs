@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -10,8 +11,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.Data;
 using WinFIMLog.Events;
 using WinFIMLog.FIM;
+using WinFIMLog.Health;
 using WinFIMLog.IO;
 using WinFIMLog.Jobs;
+using WinFIMLog.Snapshots;
 
 namespace WinFIMLog.Tests;
 
@@ -24,17 +27,96 @@ public sealed class EventProviderTests
         .Descendants(Events + "provider").Single();
 
     [TestMethod]
-    public void Registry_fields_match_the_manifest_template_and_the_finding()
+    public void Every_template_has_the_same_field_order_in_the_manifest_and_the_service()
     {
-        Assert.IsTrue(EventSchemas.TryGetFields("RegistryFinding", out var fields));
-        var template = Provider.Descendants(Events + "template")
-            .Single(element => (string?)element.Attribute("tid") == "RegistryFinding")
-            .Elements(Events + "data").Select(element => (string)element.Attribute("name")!);
+        var templates = Provider.Descendants(Events + "template").ToDictionary(
+            element => (string)element.Attribute("tid")!,
+            element => element.Elements(Events + "data").Select(data => (string)data.Attribute("name")!).ToArray());
 
-        Assert.AreSequenceEqual(template, fields);
-        Assert.AreEqual(EventSchemas.RecordIdField, fields[EventSchemas.RecordIdIndex]);
-        Assert.AreSequenceEqual(FindingEventFactory.Registry(Change()).Fields.Keys.Order(),
-            fields.Except(["OccurredAt", "RecordId", "ScopeHash"]).Order());
+        Assert.AreSequenceEqual(EventSchemas.RecordTypes.Order(), templates.Keys.Order());
+        foreach (var (recordType, names) in templates)
+        {
+            Assert.IsTrue(EventSchemas.TryGetFields(recordType, out var fields));
+            Assert.AreSequenceEqual(names, fields, recordType);
+            Assert.AreEqual(EventSchemas.RecordIdField, fields[EventSchemas.RecordIdIndex], recordType);
+        }
+    }
+
+    [TestMethod]
+    public void Every_manifest_event_has_the_record_type_and_level_the_service_writes()
+    {
+        var levels = new Dictionary<EventLogEntryType, string>
+        {
+            [EventLogEntryType.Error] = "win:Error",
+            [EventLogEntryType.Warning] = "win:Warning",
+            [EventLogEntryType.Information] = "win:Informational"
+        };
+        var events = Provider.Descendants(Events + "event").ToList();
+        foreach (var element in events)
+        {
+            var id = ushort.Parse((string)element.Attribute("value")!);
+            EventIdCatalog.Validate(id, (string)element.Attribute("template")!);
+            Assert.AreEqual(levels[EventIdCatalog.EntryType(id)], (string?)element.Attribute("level"), $"event {id}");
+        }
+
+        var ids = events.Select(element => ushort.Parse((string)element.Attribute("value")!));
+        Assert.AreSequenceEqual(EventIdCatalog.EventIds.Order(), ids.Order());
+    }
+
+    [TestMethod]
+    public void Every_producer_fills_its_whole_template()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"winfimlog-producers-{Guid.NewGuid():N}.db");
+        try
+        {
+            using var context = new LiteDbContext(Options.Create(new LiteDbOptions { DatabasePath = path }));
+            var sink = new CollectingSink();
+            var settings = new Settings(SettingsAtomicPublicationTests.GenerationForTest("scope", Path.GetTempPath()));
+            var health = new HealthReporter(NullLogger<HealthReporter>.Instance, settings, sink,
+                new SnapshotHealthState(), new EventOutboxRepository(context));
+            health.ConfigurationChanged("old", "new");
+            health.CoverageGap("source", "scope", "reason");
+            health.Heartbeat(new HealthMetrics());
+            health.SinkFailure("sink", "reason", 1);
+            health.SourceRecovered("source", "scope", "action");
+            health.TpmIntegrityUnavailable("scope", "reason");
+            sink.Write(FindingEventFactory.Registry(Change()));
+            sink.Write(FindingEventFactory.FileSystem(new FileSystemChange
+            { Id = "file", ScopeHash = "scope", ChangeCategory = ChangeCategory.Changed, Entity = "C:\\file" }));
+            sink.Write(FindingEventFactory.Baseline(new BaselineMetadata(), new ReconciliationResult()));
+
+            foreach (var record in sink.Records)
+            {
+                Assert.IsTrue(EventSchemas.TryGetFields(record.RecordType, out var fields));
+                Assert.AreSequenceEqual(fields.Except(["OccurredAt", "RecordId", "ScopeHash"]).Order(),
+                    record.Fields.Keys.Order(), record.RecordType);
+            }
+
+            // The audit record needs a real Security event and the service message has its own tests.
+            Assert.AreSequenceEqual(EventSchemas.RecordTypes.Except(["SecurityAuditAttribution", "ServiceMessage"]).Order(),
+                sink.Records.Select(record => record.RecordType).Order());
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(Path.ChangeExtension(path, null) + "-log.db");
+        }
+    }
+
+    [TestMethod]
+    public void Field_without_a_place_in_the_template_is_refused_instead_of_dropped() =>
+        Assert.Throws<ArgumentException>(() => EventSchemas.Values(EventContract.Create(7777, "FileSystemFinding",
+            "old", "scope", new Dictionary<string, object?> { ["path"] = "C:\\evidence.txt" })));
+
+    [TestMethod]
+    public void Baseline_finding_uses_the_live_finding_vocabulary()
+    {
+        var record = FindingEventFactory.Baseline(new BaselineMetadata { Source = BaselineSource.Registry },
+            new ReconciliationResult { Change = ReconciliationChange.Changed, NewPath = @"HKEY_LOCAL_MACHINE\SOFTWARE\Example" });
+
+        Assert.AreEqual("Modified", record.Fields["Operation"]);
+        Assert.AreEqual(@"HKLM\SOFTWARE\Example", record.Fields["CurrentPath"]);
+        Assert.IsNull(record.Fields["PreviousPath"]);
     }
 
     [TestMethod]
@@ -47,7 +129,6 @@ public sealed class EventProviderTests
         Assert.AreEqual(WindowsEventProviderChannel.ProviderName, (string?)provider.Attribute("name"));
         Assert.AreEqual(WindowsEventProviderChannel.ProviderId, Guid.Parse((string)provider.Attribute("guid")!));
         Assert.AreEqual(WindowsEventProviderChannel.ChannelName, (string?)channel.Attribute("name"));
-        Assert.AreSequenceEqual(["7786", "7787", "7788"], events.Select(element => (string)element.Attribute("value")!));
         Assert.IsTrue(events.All(element =>
             (string?)element.Attribute("version") == EventContract.CurrentSchemaVersion.ToString()));
     }
@@ -89,7 +170,7 @@ public sealed class EventProviderTests
     }
 
     [TestMethod]
-    public void Largest_registry_finding_fits_in_one_event()
+    public void Largest_finding_fits_in_one_event()
     {
         const int windowsLimitBytes = 65536;
         const int headerReserveBytes = 1024;
@@ -98,10 +179,27 @@ public sealed class EventProviderTests
         change.Entity = change.ValueName = change.ValueData = change.ACLs = change.PreviousACL =
             change.Image = change.Username = huge;
 
-        var payloadBytes = EventSchemas.Values(FindingEventFactory.Registry(change))
-            .Sum(value => (value.Length + 1) * sizeof(char));
+        var file = new FileSystemChange
+        {
+            Id = "file",
+            ScopeHash = "scope",
+            ChangeCategory = ChangeCategory.Changed,
+            Entity = huge,
+            OldPath = huge,
+            NewPath = huge,
+            ACLs = huge,
+            PreviousACL = huge,
+            Image = huge,
+            Username = huge,
+            CurrentHash = new string('a', 64),
+            PreviousHash = new string('b', 64)
+        };
 
-        Assert.IsLessThanOrEqualTo(windowsLimitBytes - headerReserveBytes, payloadBytes);
+        foreach (var record in new[] { FindingEventFactory.Registry(change), FindingEventFactory.FileSystem(file) })
+        {
+            var payloadBytes = EventSchemas.Values(record).Sum(value => (value.Length + 1) * sizeof(char));
+            Assert.IsLessThanOrEqualTo(windowsLimitBytes - headerReserveBytes, payloadBytes, record.RecordType);
+        }
     }
 
     [TestMethod]
@@ -113,21 +211,16 @@ public sealed class EventProviderTests
             using var context = new LiteDbContext(Options.Create(new LiteDbOptions { DatabasePath = path }));
             var outbox = new EventOutboxRepository(context);
             var channel = new RecordingChannel { Discards = true };
-            var classic = new CountingWriter();
             var publisher = new EventOutboxPublisher(outbox,
-                new EventRecordRouter(new EventProviderSink(channel, TimeSpan.Zero), classic),
+                new EventProviderSink(channel, TimeSpan.Zero),
                 NullLogger<EventOutboxPublisher>.Instance);
             outbox.Enqueue(FindingEventFactory.Registry(Change()));
-            outbox.Enqueue(EventContract.Create(7777, "FileSystemFinding", "file", "scope",
-                new Dictionary<string, object?> { ["path"] = "C:\\evidence.txt" }));
 
             Assert.IsTrue(publisher.PublishReady());
 
             var pending = context.EventOutbox.FindById(new BsonValue("registry"));
             Assert.IsNull(pending.DeliveredAt);
             Assert.AreEqual(1, pending.DeliveryAttempts);
-            Assert.IsNotNull(context.EventOutbox.FindById(new BsonValue("file")).DeliveredAt);
-            Assert.AreEqual(1, classic.Count);
 
             channel.Discards = false;
             pending.NextAttemptAt = DateTimeOffset.MinValue;
@@ -183,10 +276,10 @@ public sealed class EventProviderTests
         }
     }
 
-    private sealed class CountingWriter : IEventRecordWriter
+    private sealed class CollectingSink : ILocalEventSink
     {
-        public int Count { get; private set; }
+        public List<EventContract> Records { get; } = [];
 
-        public void Write(EventContract record, bool error = false) => Count++;
+        public void Write(EventContract record, bool error = false) => Records.Add(record);
     }
 }

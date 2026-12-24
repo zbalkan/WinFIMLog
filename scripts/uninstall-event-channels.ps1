@@ -1,6 +1,6 @@
 #Requires -RunAsAdministrator
 $ErrorActionPreference = 'Stop'
-# Remove the consolidated log and obsolete split logs from earlier installations.
+# Remove the classic logs of versions before 1.0, which did not have an event provider.
 'WinFIMLog','WinFIM-Diagnostic','WinFIM-Baseline','WinFIM-Operational',
 'WinFIMLog-Diagnostic','WinFIMLog-Baseline','WinFIMLog-Operational' | ForEach-Object {
     if ([Diagnostics.EventLog]::Exists($_)) {

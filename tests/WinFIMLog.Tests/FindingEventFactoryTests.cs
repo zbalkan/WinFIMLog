@@ -129,9 +129,9 @@ public sealed class FindingEventFactoryTests
 
         Assert.AreEqual(eventId, record.EventId);
         Assert.AreEqual("RegistryFinding", record.RecordType);
-        Assert.AreEqual(operation, record.Fields["operation"]);
-        Assert.AreEqual("new-acl", record.Fields["currentAcl"]);
-        Assert.AreEqual("old-acl", record.Fields["previousAcl"]);
+        Assert.AreEqual(operation, record.Fields["Operation"]);
+        Assert.AreEqual("new-acl", record.Fields["CurrentAcl"]);
+        Assert.AreEqual("old-acl", record.Fields["PreviousAcl"]);
     }
 
     private static FileSystemChange FileChange(ChangeCategory category) => new()

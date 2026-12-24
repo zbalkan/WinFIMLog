@@ -34,7 +34,7 @@ public sealed class EventProviderTests
         Assert.AreSequenceEqual(template, fields);
         Assert.AreEqual(EventSchemas.RecordIdField, fields[EventSchemas.RecordIdIndex]);
         Assert.AreSequenceEqual(FindingEventFactory.Registry(Change()).Fields.Keys.Order(),
-            fields.Except(["occurredAt", "recordId", "scopeHash"]).Order());
+            fields.Except(["OccurredAt", "RecordId", "ScopeHash"]).Order());
     }
 
     [TestMethod]
@@ -63,11 +63,29 @@ public sealed class EventProviderTests
         new EventProviderSink(channel, TimeSpan.Zero).Write(FindingEventFactory.Registry(change));
 
         var values = Named(channel.Written.Single());
-        Assert.AreEqual("visible\\u0000hidden\\u000AUsername: SYSTEM", values["valueData"]);
-        Assert.AreEqual(string.Empty, values["username"]);
-        Assert.AreEqual(string.Empty, values["evidenceMissingReason"]);
-        Assert.AreEqual("42", values["processId"]);
+        Assert.AreEqual("visible\\u0000hidden\\u000AUsername: SYSTEM", values["Details"]);
+        Assert.AreEqual(string.Empty, values["User"]);
+        Assert.AreEqual(string.Empty, values["EvidenceMissingReason"]);
+        Assert.AreEqual("42", values["ProcessId"]);
         Assert.IsFalse(channel.Written.Single().Any(value => value.Contains('\0')));
+    }
+
+    [TestMethod]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Example", @"HKLM\SOFTWARE\Example")]
+    [DataRow(@"HKEY_USERS\S-1-5-18\Example", @"HKU\S-1-5-18\Example")]
+    [DataRow("HKEY_USERS", "HKU")]
+    [DataRow(@"HKEY_USERSX\Example", @"HKEY_USERSX\Example")]
+    public void Shared_field_names_carry_values_in_the_sysmon_form(string key, string expected)
+    {
+        var change = Change();
+        change.Entity = key;
+
+        var values = Named(EventSchemas.Values(FindingEventFactory.Registry(change)));
+
+        Assert.AreEqual(expected, values["TargetObject"]);
+        Assert.AreEqual("data", values["Details"]);
+        Assert.AreEqual(@"C:\Windows\System32\reg.exe", values["Image"]);
+        Assert.AreEqual(@"CONTOSO\alice", values["User"]);
     }
 
     [TestMethod]
@@ -78,7 +96,7 @@ public sealed class EventProviderTests
         var huge = new string('x', 100_000);
         var change = Change();
         change.Entity = change.ValueName = change.ValueData = change.ACLs = change.PreviousACL =
-            change.ProcessName = change.Username = huge;
+            change.Image = change.Username = huge;
 
         var payloadBytes = EventSchemas.Values(FindingEventFactory.Registry(change))
             .Sum(value => (value.Length + 1) * sizeof(char));
@@ -137,6 +155,7 @@ public sealed class EventProviderTests
         ACLs = "acl",
         ProcessID = 42,
         ProcessName = "reg",
+        Image = @"C:\Windows\System32\reg.exe",
         Username = @"CONTOSO\alice"
     };
 

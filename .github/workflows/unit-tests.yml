@@ -128,9 +128,9 @@ jobs:
         run: |
           ./publish/WinFIMLog.exe uninstall
           if ($LASTEXITCODE) { throw "Uninstall failed: $LASTEXITCODE" }
-          $left = @((wevtutil el) + (wevtutil ep) | Where-Object { $_ -like 'WinFIM*' })
+          $left = @((wevtutil el) + (wevtutil ep) | Where-Object { $_ -like '*WinFIMLog*' })
           # Windows keeps the classic log's file open after removal, so only the new channel is checked.
-          $left += @(Get-ChildItem "$env:SystemRoot\System32\winevt\Logs\WinFIMLog%4*" | ForEach-Object Name)
+          $left += @(Get-ChildItem "$env:SystemRoot\System32\winevt\Logs\*WinFIMLog*%4*" | ForEach-Object Name)
           if (Get-Service WinFIMLog -ErrorAction SilentlyContinue) { $left += 'service WinFIMLog' }
           if ($left) { throw "Left behind: $($left -join ', ')" }
           exit 0

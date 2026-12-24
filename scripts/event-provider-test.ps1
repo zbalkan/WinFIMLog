@@ -3,13 +3,13 @@
 # text, and that nothing is lost while the channel is disabled.
 param([int]$TimeoutSeconds = 90)
 $ErrorActionPreference = 'Stop'
-$provider = 'WinFIMLog-Monitor'
-$channel = 'WinFIMLog/Operational'
+$provider = 'DeltaZulu-WinFIMLog-Monitor'
+$channel = "$provider/Operational"
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 
 function Find-RegistryEvent([string]$ValueName) {
     # The filter runs inside Windows and works only because the field has a name.
-    Get-WinEvent -LogName $channel -FilterXPath "*[EventData[Data[@Name='valueName']='$ValueName']]" -ErrorAction SilentlyContinue |
+    Get-WinEvent -LogName $channel -FilterXPath "*[EventData[Data[@Name='ValueName']='$ValueName']]" -ErrorAction SilentlyContinue |
         Where-Object Id -eq 7787 | Select-Object -First 1
 }
 function Wait-RegistryEvent([string]$ValueName, [scriptblock]$Between = {}) {
@@ -46,15 +46,16 @@ try {
     $fields = Get-Fields $plain
     Write-Host ($plain.ToXml())
     Write-Host "MESSAGE: $($plain.Message)"
-    Assert ($fields.Count -eq 22) 'event has all 22 named fields'
-    Assert ($fields.key.EndsWith("\$($names[0])") -and $fields.valueData.StartsWith('"C:\up.exe" --silent')) 'key and data are stored as written'
-    Assert ($fields.evidenceMissingReason -eq '' -and $fields.recordId -ne '') 'a missing value is empty'
+    Assert ($fields.Count -eq 21) 'event has all 21 named fields'
+    Assert ($fields.TargetObject -match '^HKU\\.+\\Run\\' -and $fields.TargetObject.EndsWith("\$($names[0])") -and $fields.Details.StartsWith('"C:\up.exe" --silent')) 'key and data are stored as written'
+    Assert ($fields.EvidenceMissingReason -eq '' -and $fields.RecordId -ne '') 'a missing value is empty'
+    Assert ($fields.Image -eq (Get-Process -Id $PID).Path) 'Image is the full path of this process'
     Assert ($plain.Message -match '^Registry modified: .+ \(user: .*, process: .*, PID: \d+\)$') 'readable text is rendered from the fields'
 
     Set-ItemProperty $run $names[1] ("x`nUsername: SYSTEM" + ('A' * 40000))
     $hostile = Get-Fields (Wait-RegistryEvent $names[1])
-    Assert ($hostile.valueData.StartsWith('x\u000AUsername: SYSTEM') -and $hostile.valueData.EndsWith(']')) 'line break is escaped and oversized data is marked as truncated'
-    Assert ($hostile.processId -match '^\d+$') 'fields after hostile data keep their position'
+    Assert ($hostile.Details.StartsWith('x\u000AUsername: SYSTEM') -and $hostile.Details.EndsWith(']')) 'line break is escaped and oversized data is marked as truncated'
+    Assert ($hostile.ProcessId -match '^\d+$') 'fields after hostile data keep their position'
 
     & wevtutil.exe sl $channel /e:false
     if ($LASTEXITCODE) { throw "Could not disable the channel: $LASTEXITCODE" }

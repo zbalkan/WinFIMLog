@@ -28,11 +28,11 @@ if ($LASTEXITCODE) { throw "wevtutil failed for ${logName}: $LASTEXITCODE" }
 # Register the provider that writes events with named fields. An upgrade replaces the old definition.
 $manifest = Join-Path $PSScriptRoot 'WinFIMLog.man'
 $resources = Join-Path $PSScriptRoot 'WinFIMLog.EventProvider.dll'
-if ((& wevtutil.exe ep) -contains 'WinFIMLog-Monitor') {
+if ((& wevtutil.exe ep) -contains 'DeltaZulu-WinFIMLog-Monitor') {
     & wevtutil.exe um $manifest
     if ($LASTEXITCODE) { throw "Could not unregister the previous event provider: $LASTEXITCODE" }
 }
 & wevtutil.exe im $manifest "/rf:$resources" "/mf:$resources"
 if ($LASTEXITCODE) { throw "Could not register the event provider: $LASTEXITCODE" }
-& wevtutil.exe sl 'WinFIMLog/Operational' "/ms:$MaxBytes"
-if ($LASTEXITCODE) { throw "wevtutil failed for WinFIMLog/Operational: $LASTEXITCODE" }
+& wevtutil.exe sl 'DeltaZulu-WinFIMLog-Monitor/Operational' "/ms:$MaxBytes"
+if ($LASTEXITCODE) { throw "wevtutil failed for DeltaZulu-WinFIMLog-Monitor/Operational: $LASTEXITCODE" }

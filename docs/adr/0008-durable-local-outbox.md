@@ -8,7 +8,8 @@
 Every structured WinFIMLog record is committed to a LiteDB outbox before it is
 acknowledged by a producer. Live latest-state projection changes and their
 outbox envelopes share one transaction. A separate publisher retries Event Log
-delivery with the stable `RecordId`; delivery is at-least-once and downstream
+delivery with the stable `RecordId` and marks a record as delivered after reading that ID back
+from the channel; delivery is at-least-once and downstream
 consumers deduplicate on that ID. Baseline reconciliation results remain a
 durable source queue until their envelopes enter the same outbox.
 

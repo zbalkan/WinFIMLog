@@ -1,57 +1,55 @@
 # ADR-0017 — SIEM integration contract
 
 * Status: Accepted
-* Date: 2026-08-16
+* Date: 2026-08-16, revised 2026-12-24
 
 ## Decision
 
-## Deployment and delivery boundary
+A SIEM agent reads `DeltaZulu-WinFIMLog-Monitor/Operational` and uses the named fields defined in
+[ADR-0012](0012-event-contract.md). WinFIMLog guarantees the local write only, as decided in
+[ADR-0007](0007-event-log-as-transport.md). Agent queueing, collector availability and retention are
+operated downstream.
 
-Create the three secured channels after creating the service by running
-`scripts/install-event-channels.ps1` elevated. WinFIMLog guarantees successful local
-write only, as decided in [ADR-0007](0007-event-log-as-transport.md). WEF queueing,
-collector availability, and forwarded-log retention are operated downstream. Alert if
-event 7790 is missing for more than twice the configured heartbeat interval and monitor
-Event Log service/channel errors.
+## Collection
 
-Use a source-initiated WEF subscription selecting `WinFIM-Operational` and
-`WinFIM-Baseline`. Diagnostic forwarding is opt-in. A minimal XPath selector is:
+Example for the Wazuh agent:
 
 ```xml
-<QueryList><Query Id="0"><Select Path="WinFIM-Operational">*</Select>
-<Select Path="WinFIM-Baseline">*</Select></Query></QueryList>
+<localfile>
+  <location>DeltaZulu-WinFIMLog-Monitor/Operational</location>
+  <log_format>eventchannel</log_format>
+</localfile>
 ```
 
-Configure the subscription for normal delivery (or minimise latency where attribution
-latency is operationally important), Kerberos mutual authentication, and a collector
-whose computer account is authorised by policy. Validate channel ACLs using
-`wevtutil gl WinFIM-Operational` and test both an Event Log Readers member and an
-unprivileged account.
+Wazuh lowercases the first letter of a field name and leaves out empty fields, so `TargetObject`
+becomes `win.eventdata.targetObject`. Match registry paths without regard to case, because Windows
+can report a key in capitals.
 
-## Parsing and queries
+Windows can also filter on a field before the event leaves the host:
 
-Parse the event message as JSON, check `schemaVersion == 1`, then dispatch on
-`recordType`; never apply a regular expression to prose. Unknown fields in version 1
-are ignored. An example Kusto query is:
-
-```kusto
-Event
-| where Source startswith "WinFIMLog-"
-| extend record=parse_json(RenderedDescription)
-| where toint(record.schemaVersion) == 1
-| project TimeGenerated, record.recordType, record.recordId,
-          record.scopeHash, record.fields
+```xml
+<QueryList><Query Id="0"><Select Path="DeltaZulu-WinFIMLog-Monitor/Operational">
+*[System[EventID=7787] and EventData[Data[@Name='ProcessName']='reg']]
+</Select></Query></QueryList>
 ```
 
-Parser fixtures are exercised by `EventContractTests`: filesystem, registry, baseline,
-gap, health, configuration, and legacy aggregation discriminators must all parse without regex.
-New service versions forward individual findings; aggregation belongs downstream.
+Windows Event Forwarding works as well. Use the `RenderedText` format, or register the provider on
+the collector too, because only a host with the provider can build the readable text.
+
+## Rules for consumers
+
+* Select events by provider and event ID, and check the event version.
+* Read fields by name. Do not parse the message.
+* Deduplicate by `RecordId`, because delivery is at-least-once.
+* Alert when event 7790 is missing for more than twice the configured heartbeat interval, and on
+  every 7791, 7793 and 7798.
+* Alert on source `.NET Runtime` in the Application log when the text starts with
+  `WinFIMLog could not write to its Event Log channel`.
 
 ## Operational checks
 
-After a clean install, verify all three logs exist, their `channelAccess` contains the
-service SID and expected reader groups, and their maximum sizes match policy. Stop the
-collector to exercise WEF queueing; fill a small test channel to exercise wrap; stop the
-Event Log service in an isolated test VM to verify retries and retained admitted records.
-Remove the service, run `scripts/uninstall-event-channels.ps1`, and verify the logs and
-sources no longer exist.
+After a clean install, check the channel with
+`wevtutil gl DeltaZulu-WinFIMLog-Monitor/Operational`. It must be enabled, and only SYSTEM and the
+service SID may write. `scripts/phase5-event-channel-test.ps1` performs this check.
+`scripts/event-provider-test.ps1` also covers field names, hostile data, the largest event, and
+recovery after the channel was disabled.

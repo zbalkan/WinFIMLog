@@ -11,6 +11,9 @@ $ErrorActionPreference = 'Stop'
     }
 }
 
+# .NET registers this source in the Application log when the service starts.
+if ([Diagnostics.EventLog]::SourceExists('WinFIMLog')) { Remove-EventLog -Source 'WinFIMLog' }
+
 if ((& wevtutil.exe ep) -contains 'DeltaZulu-WinFIMLog-Monitor') {
     & wevtutil.exe um (Join-Path $PSScriptRoot 'WinFIMLog.man')
     if ($LASTEXITCODE) { throw "Could not unregister the event provider: $LASTEXITCODE" }

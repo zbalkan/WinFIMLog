@@ -355,6 +355,7 @@ namespace WinFIMLog.Jobs
         {
             try
             {
+                _keyCache.BeginListing();
                 using var rundown = new TraceEventSession(RundownSessionName)
                 {
                     StopOnDispose = true,

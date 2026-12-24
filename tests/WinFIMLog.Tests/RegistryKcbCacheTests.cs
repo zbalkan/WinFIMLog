@@ -62,6 +62,24 @@ public sealed class RegistryKcbCacheTests
     }
 
     [TestMethod]
+    public void LiveChangesDuringTheListingAreNotOverwritten()
+    {
+        var cache = new RegistryKcbCache(2);
+        cache.Update(1, "deleted");
+        cache.BeginListing();
+        cache.Remove(1);
+        cache.Update(2, "reused");
+
+        cache.Seed([new(1, "deleted"), new(2, "old"), new(3, "three"), new(4, "four")]);
+
+        Assert.IsFalse(cache.TryGet(1, out _));
+        Assert.IsTrue(cache.TryGet(2, out var path));
+        Assert.AreEqual("reused", path);
+        Assert.IsTrue(cache.TryGet(3, out _));
+        Assert.IsTrue(cache.TryGet(4, out _));
+    }
+
+    [TestMethod]
     public void UpdatingExistingHandleDoesNotEvictAtCapacity()
     {
         var cache = new RegistryKcbCache(2);

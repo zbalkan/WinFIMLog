@@ -13,6 +13,7 @@ namespace WinFIMLog.Tests;
 [TestClass]
 public sealed class OptionalAttributionTests
 {
+    private static readonly DateTimeOffset Started = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
     private static readonly IReadOnlyDictionary<short, OpCode> OpCodesByValue = CreateOpCodeMap();
 
     [TestMethod]
@@ -59,30 +60,42 @@ public sealed class OptionalAttributionTests
     }
 
     [TestMethod]
-    public void Process_exit_removes_only_the_matching_instance()
+    public void Process_that_ended_still_explains_its_earlier_file_events()
     {
         var store = new ProcessInstanceStore();
-        store.Record(new ProcessInstanceEvidence(321, 100, "first.exe", DateTimeOffset.UtcNow));
-        store.Record(new ProcessInstanceEvidence(321, 101, "second.exe", DateTimeOffset.UtcNow));
+        store.Record(new ProcessInstanceEvidence(321, "first", Started));
 
-        store.End(321, 100);
+        store.End(321, Started.AddSeconds(10));
 
-        Assert.IsFalse(store.TryResolve(321, 100, out _));
-        Assert.IsTrue(store.TryResolve(321, 101, out _));
+        Assert.IsTrue(store.TryResolve(321, Started.AddSeconds(10), out var process));
+        Assert.AreEqual("first", process.ProcessName);
+        Assert.IsFalse(store.TryResolve(321, Started.AddSeconds(11), out _));
     }
 
     [TestMethod]
-    public void Process_sequence_prevents_pid_reuse_misattribution()
+    public void Reused_process_id_is_not_attributed_to_the_wrong_process()
     {
         var store = new ProcessInstanceStore();
-        store.Record(new ProcessInstanceEvidence(321, 100, "first.exe", DateTimeOffset.UtcNow));
-        store.Record(new ProcessInstanceEvidence(321, 101, "second.exe", DateTimeOffset.UtcNow));
+        store.Record(new ProcessInstanceEvidence(321, "first", Started));
+        store.End(321, Started.AddSeconds(10));
+        store.Record(new ProcessInstanceEvidence(321, "second", Started.AddSeconds(20)));
 
-        Assert.IsTrue(store.TryResolve(321, 100, out var first));
-        Assert.IsTrue(store.TryResolve(321, 101, out var second));
-        Assert.AreEqual("first.exe", first.ProcessName);
-        Assert.AreEqual("second.exe", second.ProcessName);
-        Assert.IsFalse(store.TryResolve(321, 99, out _));
+        // A late stop event of the first process must not end the second one.
+        store.End(321, Started.AddSeconds(10));
+
+        Assert.IsFalse(store.TryResolve(321, Started.AddSeconds(15), out _));
+        Assert.IsTrue(store.TryResolve(321, Started.AddSeconds(30), out var process));
+        Assert.AreEqual("second", process.ProcessName);
+        Assert.IsFalse(store.TryResolve(322, Started.AddSeconds(30), out _));
+    }
+
+    [TestMethod]
+    public void Process_from_before_the_trace_explains_every_later_event()
+    {
+        var store = new ProcessInstanceStore();
+        store.Record(new ProcessInstanceEvidence(321, "running", DateTimeOffset.MinValue));
+
+        Assert.IsTrue(store.TryResolve(321, Started, out _));
     }
 
     private static bool CallsMethod(MethodInfo subject, Type declaringType, string methodName)

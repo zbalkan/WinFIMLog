@@ -25,7 +25,7 @@ namespace WinFIMLog.Events
                 "PreviousSizeBytes", "CurrentAcl", "PreviousAcl", "RenameCorrelationMethod",
                 "RenameCorrelationConfidence", "AttributionStatus", "AttributionMethod",
                 "AttributionConfidence", "AttributionSourceTimestamp", "AttributionMissingReason",
-                "ProcessSequenceNumber", "ProcessId", "ProcessName", "Image", "UserSid", "User"
+                "ProcessId", "ProcessName", "Image", "UserSid", "User"
             ],
             ["RegistryFinding"] =
             [

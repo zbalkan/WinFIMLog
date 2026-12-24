@@ -50,7 +50,6 @@
             <data name="AttributionConfidence" inType="win:UnicodeString" />
             <data name="AttributionSourceTimestamp" inType="win:UnicodeString" />
             <data name="AttributionMissingReason" inType="win:UnicodeString" />
-            <data name="ProcessSequenceNumber" inType="win:UnicodeString" />
             <data name="ProcessId" inType="win:UnicodeString" />
             <data name="ProcessName" inType="win:UnicodeString" />
             <data name="Image" inType="win:UnicodeString" />
@@ -205,9 +204,9 @@
         <string id="Provider" value="WinFIMLog file and registry integrity monitoring" />
         <string id="Event.7770" value="Service error in %3: %4 %5" />
         <string id="Event.7771" value="Service warning in %3: %4 %5" />
-        <string id="Event.7776" value="File system object created: %5 (user: %26, process: %23, PID: %22)" />
-        <string id="Event.7777" value="File system object changed (%4): %5 (user: %26, process: %23, PID: %22)" />
-        <string id="Event.7778" value="File system object deleted: %5 (user: %26, process: %23, PID: %22)" />
+        <string id="Event.7776" value="File system object created: %5 (user: %25, process: %22, PID: %21)" />
+        <string id="Event.7777" value="File system object changed (%4): %5 (user: %25, process: %22, PID: %21)" />
+        <string id="Event.7778" value="File system object deleted: %5 (user: %25, process: %22, PID: %21)" />
         <string id="Event.7780" value="%4" />
         <string id="Event.7786" value="Registry created: %5 (user: %22, process: %19, PID: %18)" />
         <string id="Event.7787" value="Registry modified: %5 (user: %22, process: %19, PID: %18)" />

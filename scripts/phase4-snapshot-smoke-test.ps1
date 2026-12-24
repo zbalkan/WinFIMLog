@@ -21,6 +21,9 @@ function Wait-WinFIMLogEvent([datetime]$after, [int]$id, [scriptblock]$predicate
         if ($event) { return $event }
         Start-Sleep -Seconds 5
     } while ((Get-Date) -lt $deadline)
+    Write-Host 'Service messages since the start of this step:'
+    Get-WinFIMLogEvent -StartTime $after -Id 7770,7771,7780,7791 | Sort-Object TimeCreated | Select-Object -Last 40 |
+        ForEach-Object { Write-Host "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.Id) $($_.Message)" }
     throw "Timed out waiting for $description."
 }
 

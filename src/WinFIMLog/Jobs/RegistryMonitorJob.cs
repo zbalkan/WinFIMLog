@@ -21,9 +21,13 @@ namespace WinFIMLog.Jobs
     {
         private const string ETWSessionName = "RegistryWatcher";
 
+        private const string RundownSessionName = "RegistryWatcherRundown";
+
         private const int SessionBufferSizeMegabytes = 64;
 
         private const NtKeywords TraceFlags = NtKeywords.Registry;
+
+        private static readonly TimeSpan RundownTimeout = TimeSpan.FromSeconds(30);
 
         private readonly RegistryKcbCache _keyCache = new();
         private readonly ILogger _logger;
@@ -57,6 +61,9 @@ namespace WinFIMLog.Jobs
         {
             CleanupExistingSession();
             using var session = CreateSession();
+
+            // The main session already buffers events, so no handle can appear unseen in between.
+            SeedKeyCache();
             lock (_sessionLock)
             {
                 _session = session;
@@ -123,7 +130,6 @@ namespace WinFIMLog.Jobs
                     session.Source,
                     KernelTraceEventParser.ParserTrackingOptions.None);
 
-                kernel.RegistryKCBRundownEnd += UpdateCache;
                 kernel.RegistryKCBCreate += UpdateCache;
                 kernel.RegistryKCBDelete += DeleteCache;
                 kernel.RegistryCreate += ProcessEvent;
@@ -318,8 +324,50 @@ namespace WinFIMLog.Jobs
                 // Loss can include a KCB delete. Discard potentially stale handle bindings;
                 // the snapshot requested below is the authoritative recovery path.
                 _keyCache.Clear();
+                SeedKeyCache();
                 _logger.LogError(7791, "COVERAGE GAP Source=RegistryETW Scope=ConfiguredRegistryKeys Reason=EventsLost LostCount={LostCount}", total - previous);
                 _snapshots.RequestRegistrySnapshot("Registry ETW events lost", "ConfiguredRegistryKeys");
+            }
+        }
+
+        /// <summary>Learns the paths of all keys that are currently open.</summary>
+        /// <remarks>
+        /// ETW names keys that were open before a session started only when that session stops, so a
+        /// second, short session is stopped at once to get them. The HKLM and HKCU root handles are
+        /// always among these keys. Without them, a change made relative to a root handle has no
+        /// absolute path, cannot be matched to the monitored scope, and is dropped.
+        /// </remarks>
+        private void SeedKeyCache()
+        {
+            try
+            {
+                using var rundown = new TraceEventSession(RundownSessionName)
+                {
+                    StopOnDispose = true,
+                    BufferSizeMB = SessionBufferSizeMegabytes
+                };
+                rundown.EnableKernelProvider(TraceFlags);
+                var kernel = new KernelTraceEventParser(rundown.Source,
+                    KernelTraceEventParser.ParserTrackingOptions.None);
+                var count = 0;
+                kernel.RegistryKCBRundownEnd += data =>
+                {
+                    count++;
+                    UpdateCache(data);
+                };
+
+                var processing = Task.Run(rundown.Source.Process);
+                rundown.Stop();
+                if (!processing.Wait(RundownTimeout))
+                {
+                    throw new TimeoutException("The registry key rundown did not finish.");
+                }
+
+                _logger.LogInformation("Resolved {KeyCount} registry keys that were already open.", count);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Could not list open registry keys. Live registry changes may be missed until the next snapshot.");
             }
         }
 

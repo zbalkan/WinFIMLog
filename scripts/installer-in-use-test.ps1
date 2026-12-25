@@ -27,7 +27,8 @@ function Assert-LiveRegistry([string]$When) {
         # Repeated, because monitoring starts some seconds after the service.
         Set-ItemProperty $schannel $name (Get-Date).Ticks
         $file = New-TemporaryFile
-        [void][WinFIMLogTest.Files]::MoveFileExW($file.FullName, $null, 4)
+        # PowerShell would pass $null as an empty text, which Windows refuses.
+        if (-not [WinFIMLogTest.Files]::MoveFileExW($file.FullName, [NullString]::Value, 4)) { throw 'Windows did not register the deletion.' }
         Start-Sleep -Seconds 5
         $events = @(Get-WinFIMLogEvent -StartTime $since -Id 7786, 7787 | Where-Object { $_.Fields.ValueName -in $name, 'PendingFileRenameOperations' })
         $found = @($events | ForEach-Object { $_.Fields.ValueName } | Sort-Object -Unique)

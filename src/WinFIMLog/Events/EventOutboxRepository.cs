@@ -7,6 +7,8 @@ namespace WinFIMLog.Events
 {
     public sealed class EventOutboxRepository
     {
+        private const int LongestDelaySeconds = 300;
+
         private readonly ILiteDbContext context;
 
         public EventOutboxRepository(ILiteDbContext context) => this.context = context;
@@ -103,17 +105,23 @@ namespace WinFIMLog.Events
         {
             item.DeliveryAttempts++;
             item.LastError = exception.GetType().Name;
-            var delaySeconds = Math.Min(300, 1 << Math.Min(item.DeliveryAttempts - 1, 8));
-            item.NextAttemptAt = DateTimeOffset.UtcNow.AddSeconds(delaySeconds);
+            item.NextAttemptAt = DateTimeOffset.UtcNow.AddSeconds(Math.Min(LongestDelaySeconds, 1 << Math.Min(item.DeliveryAttempts - 1, 8)));
             if (!context.ExecuteTransaction(() => context.EventOutbox.Update(item)))
             {
                 throw new InvalidOperationException("Could not commit Event Log delivery failure state.");
             }
         }
 
-        public IReadOnlyList<EventOutboxRecord> Ready(DateTimeOffset now, int limit = 200) =>
-                    context.EventOutbox.Query()
-                .Where(x => x.DeliveredAt == null && x.NextAttemptAt <= now)
+        /// <remarks>
+        /// The next attempt must survive a restart, so it is a time of the system clock. If that clock is
+        /// set back, it lies further ahead than any delay. The record is then due, not stuck.
+        /// </remarks>
+        public IReadOnlyList<EventOutboxRecord> Ready(DateTimeOffset now, int limit = 200)
+        {
+            var latest = now.AddSeconds(LongestDelaySeconds);
+            return context.EventOutbox.Query()
+                .Where(x => x.DeliveredAt == null && (x.NextAttemptAt <= now || x.NextAttemptAt > latest))
                 .OrderBy(x => x.CreatedAt).Limit(limit).ToList();
+        }
     }
 }

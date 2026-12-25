@@ -1,4 +1,4 @@
-using System;
+using WinFIMLog.Utils;
 
 namespace WinFIMLog.FIM
 {
@@ -7,6 +7,6 @@ namespace WinFIMLog.FIM
     /// Whether only an attribute or size notification arrived, which can be sent without a change.
     /// </param>
     public readonly record struct RawFileSystemNotification(string Scope, string FullPath,
-        ChangeCategory Category, DateTimeOffset CapturedAt, string? OldPath = null, string? NewPath = null,
+        ChangeCategory Category, Moment CapturedAt, string? OldPath = null, string? NewPath = null,
         bool NeedsConfirmation = false);
 }

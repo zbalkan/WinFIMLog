@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Security.Principal;
+using WinFIMLog.Utils;
 
 namespace WinFIMLog.IO.Security
 {
@@ -24,7 +25,7 @@ namespace WinFIMLog.IO.Security
         {
             ArgumentNullException.ThrowIfNull(accessControlList);
             var fingerprint = AclFingerprint.Create(accessControlList);
-            var now = DateTime.UtcNow;
+            var now = Moment.CounterNow;
 
             lock (cacheLock)
             {
@@ -68,7 +69,7 @@ namespace WinFIMLog.IO.Security
             ArgumentNullException.ThrowIfNull(text);
 
             var fingerprint = AclFingerprint.Create(accessControlList);
-            var now = DateTime.UtcNow;
+            var now = Moment.CounterNow;
             lock (cacheLock)
             {
                 if (buckets.TryGetValue(fingerprint, out var existingBucket))
@@ -160,7 +161,7 @@ namespace WinFIMLog.IO.Security
             private readonly SecurityIdentifier? owner;
             private readonly SecurityIdentifier? primaryGroup;
 
-            public Entry(AccessControlList accessControlList, string text, DateTime expiresAt)
+            public Entry(AccessControlList accessControlList, string text, TimeSpan expiresAt)
             {
                 owner = accessControlList.Owner;
                 primaryGroup = accessControlList.PrimaryGroupOfOwner;
@@ -170,7 +171,7 @@ namespace WinFIMLog.IO.Security
             }
 
             public int AceCount => entries.Length;
-            public DateTime ExpiresAt { get; }
+            public TimeSpan ExpiresAt { get; }
             public string Text { get; }
 
             public bool Matches(AccessControlList accessControlList)

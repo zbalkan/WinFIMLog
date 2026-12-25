@@ -47,6 +47,23 @@ public sealed class BaselineRepositoryTests
     }
 
     [TestMethod]
+    public void After_a_clock_that_was_set_back_the_newest_baseline_still_counts()
+    {
+        var ahead = repository.Begin(BaselineSource.FileSystem, "scope", "volume");
+        repository.ReconcileAndComplete(ahead, [Member("A", "one")]);
+        ahead.CompletedAt = DateTimeOffset.UtcNow.AddDays(1);
+        context.Baselines.Update(ahead);
+        var newest = repository.Begin(BaselineSource.FileSystem, "scope", "volume");
+        repository.ReconcileAndComplete(newest, [Member("A", "two")]);
+
+        repository.CompactAfterCompletion(newest, 1);
+
+        Assert.AreEqual(newest.Id, repository.LatestComplete(BaselineSource.FileSystem, "scope", "volume")!.Id);
+        var next = repository.Begin(BaselineSource.FileSystem, "scope", "volume");
+        Assert.IsEmpty(repository.ReconcileAndComplete(next, [Member("A", "two")]));
+    }
+
+    [TestMethod]
     public void Compaction_bounds_complete_baseline_generations()
     {
         for (var generation = 0; generation < 5; generation++)

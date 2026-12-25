@@ -70,7 +70,7 @@ namespace WinFIMLog.Jobs
                 foreach (var raw in FileSystemNotificationWindow.Normalize(pending))
                 {
                     if (raw.NeedsConfirmation &&
-                        !FileChangeTime.Confirms(FileChangeTime.TryGet(raw.FullPath), raw.CapturedAt))
+                        !FileChangeTime.Confirms(FileChangeTime.TryGet(raw.FullPath), raw.CapturedAt.Utc))
                     {
                         continue;
                     }
@@ -99,7 +99,7 @@ namespace WinFIMLog.Jobs
                 return;
             }
 
-            change.DateTime = raw.CapturedAt;
+            change.DateTime = raw.CapturedAt.Utc;
             change.OldPath = raw.OldPath;
             change.NewPath = raw.NewPath;
 

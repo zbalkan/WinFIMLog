@@ -186,6 +186,16 @@ public sealed class EventOutboxTests
     }
 
     [TestMethod]
+    public void A_clock_that_is_set_back_does_not_hold_back_a_retry()
+    {
+        outbox.Enqueue(Record("waiting"));
+        outbox.Failed(context.EventOutbox.FindById(new BsonValue("waiting")), new IOException());
+
+        Assert.HasCount(0, outbox.Ready(DateTimeOffset.UtcNow));
+        Assert.HasCount(1, outbox.Ready(DateTimeOffset.UtcNow.AddDays(-1)));
+    }
+
+    [TestMethod]
     public void Retention_never_deletes_pending_records()
     {
         outbox.Enqueue(Record("pending"));

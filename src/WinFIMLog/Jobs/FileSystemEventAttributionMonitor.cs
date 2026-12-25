@@ -10,6 +10,7 @@ using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Microsoft.Diagnostics.Tracing.Session;
 using Microsoft.Extensions.Logging;
 using WinFIMLog.FIM;
+using WinFIMLog.Utils;
 
 namespace WinFIMLog.Jobs
 {
@@ -95,7 +96,7 @@ namespace WinFIMLog.Jobs
             var wanted = change.OldPath is not null ? FileActions.Rename
                 : change.Category == ChangeCategory.Deleted ? FileActions.Delete | FileActions.Rename
                 : FileActions.Change;
-            return _history.TryFind(change.OldPath ?? change.FullPath, wanted, change.CapturedAt, out author,
+            return _history.TryFind(change.OldPath ?? change.FullPath, wanted, change.CapturedAt.Counter, out author,
                 out confidence, out doubt);
         }
 
@@ -222,7 +223,7 @@ namespace WinFIMLog.Jobs
             }
 
             var actions = GetActions(data);
-            var now = DateTimeOffset.UtcNow;
+            var now = Moment.CounterNow;
             if (actions == FileActions.None && _history.IsKnown(path, now))
             {
                 return;

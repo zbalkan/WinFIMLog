@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.FIM;
+using WinFIMLog.Utils;
 using WinFIMLog.Health;
 
 namespace WinFIMLog.Tests;
@@ -16,8 +17,8 @@ public sealed class FileSystemCaptureQueueTests
     {
         var metrics = new HealthMetrics();
         var queue = new FileSystemCaptureQueue(4, metrics, new RecordingReporter());
-        Assert.IsTrue(queue.TryAdmit(new("C:\\", "C:\\one", ChangeCategory.Created, DateTimeOffset.UtcNow)));
-        Assert.IsTrue(queue.TryAdmit(new("C:\\", "C:\\two", ChangeCategory.Changed, DateTimeOffset.UtcNow)));
+        Assert.IsTrue(queue.TryAdmit(new("C:\\", "C:\\one", ChangeCategory.Created, Moment.Now)));
+        Assert.IsTrue(queue.TryAdmit(new("C:\\", "C:\\two", ChangeCategory.Changed, Moment.Now)));
         queue.CompleteWriter();
 
         var drained = new List<RawFileSystemNotification>();
@@ -30,7 +31,7 @@ public sealed class FileSystemCaptureQueueTests
         Assert.HasCount(2, drained);
         Assert.AreEqual(0, metrics.QueueDepth);
         Assert.AreEqual(2, metrics.Processed);
-        Assert.IsFalse(queue.TryAdmit(new("C:\\", "C:\\late", ChangeCategory.Deleted, DateTimeOffset.UtcNow)));
+        Assert.IsFalse(queue.TryAdmit(new("C:\\", "C:\\late", ChangeCategory.Deleted, Moment.Now)));
     }
 
     [TestMethod]
@@ -38,7 +39,7 @@ public sealed class FileSystemCaptureQueueTests
     {
         var metrics = new HealthMetrics();
         var queue = new FileSystemCaptureQueue(1, metrics, new RecordingReporter());
-        queue.TryAdmit(new("C:\\", "C:\\one", ChangeCategory.Created, DateTimeOffset.UtcNow));
+        queue.TryAdmit(new("C:\\", "C:\\one", ChangeCategory.Created, Moment.Now));
         _ = await queue.ReadAsync(CancellationToken.None);
         queue.Complete(succeeded: false);
         Assert.AreEqual(1, metrics.EnrichmentFailures);
@@ -51,8 +52,8 @@ public sealed class FileSystemCaptureQueueTests
         var metrics = new HealthMetrics();
         var reporter = new RecordingReporter();
         var queue = new FileSystemCaptureQueue(1, metrics, reporter);
-        var first = new RawFileSystemNotification("C:\\", "C:\\one", ChangeCategory.Changed, DateTimeOffset.UtcNow);
-        var second = new RawFileSystemNotification("C:\\", "C:\\two", ChangeCategory.Changed, DateTimeOffset.UtcNow);
+        var first = new RawFileSystemNotification("C:\\", "C:\\one", ChangeCategory.Changed, Moment.Now);
+        var second = new RawFileSystemNotification("C:\\", "C:\\two", ChangeCategory.Changed, Moment.Now);
 
         Assert.IsTrue(queue.TryAdmit(first));
         Assert.IsFalse(queue.TryAdmit(second));

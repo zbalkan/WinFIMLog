@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using WinFIMLog.Health;
 using WinFIMLog.Snapshots;
+using WinFIMLog.Utils;
 
 namespace WinFIMLog.Jobs
 {
@@ -21,12 +22,12 @@ namespace WinFIMLog.Jobs
             var interval = TimeSpan.FromSeconds(source == BaselineSource.FileSystem
                 ? configuration.FileSystemSnapshotInterval : configuration.RegistrySnapshotInterval);
             var lastSuccess = source == BaselineSource.FileSystem
-                ? state.FileSystemLastSuccess : state.RegistryLastSuccess;
+                ? state.FileSystemSucceeded : state.RegistrySucceeded;
             var started = source == BaselineSource.FileSystem
                 ? state.FileSystemStarted : state.RegistryStarted;
             var overdue = lastSuccess is not null
-                ? DateTimeOffset.UtcNow - lastSuccess > interval + interval
-                : started is not null && DateTimeOffset.UtcNow - started > interval;
+                ? Moment.CounterNow - lastSuccess > interval + interval
+                : started is not null && Moment.CounterNow - started > interval;
             ref var reported = ref Overdue(source);
             if (overdue && !reported)
             {

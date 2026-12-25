@@ -25,7 +25,7 @@ namespace WinFIMLog.Utils
 
             using var owner = process.Owner();
             var sid = owner.User?.Value;
-            var now = DateTime.UtcNow;
+            var now = Moment.CounterNow;
             if (sid != null && Entries.TryGetValue(sid, out var cached) && cached.ExpiresAt > now)
             {
                 return cached.User;
@@ -45,7 +45,7 @@ namespace WinFIMLog.Utils
         /// <summary>Finds the account name of a SID, or null when Windows cannot name it.</summary>
         internal static string? GetName(string sid)
         {
-            var now = DateTime.UtcNow;
+            var now = Moment.CounterNow;
             if (Entries.TryGetValue(sid, out var cached) && cached.ExpiresAt > now)
             {
                 return cached.User.Username;
@@ -59,14 +59,14 @@ namespace WinFIMLog.Utils
             catch (Exception)
             { /* A deleted account or an unreachable domain. The SID still identifies the user. */ }
 
-            now = DateTime.UtcNow;
+            now = Moment.CounterNow;
             Entries[sid] = new CacheEntry(new UserInformation(sid, name),
                 now.Add(name is null ? FailureLifetime : Lifetime));
             RemoveExpiredEntries(now);
             return name;
         }
 
-        private static void RemoveExpiredEntries(DateTime now)
+        private static void RemoveExpiredEntries(TimeSpan now)
         {
             if (Entries.Count < 1024)
             {
@@ -82,7 +82,7 @@ namespace WinFIMLog.Utils
             }
         }
 
-        private sealed record CacheEntry(UserInformation User, DateTime ExpiresAt);
+        private sealed record CacheEntry(UserInformation User, TimeSpan ExpiresAt);
     }
 
     internal sealed record UserInformation(string? SID, string? Username);

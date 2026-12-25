@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using WinFIMLog.Utils;
 
 namespace WinFIMLog.Health
 {
@@ -14,15 +15,15 @@ namespace WinFIMLog.Health
         public long Accepted => Interlocked.Read(ref _accepted);
         public long Dropped => Interlocked.Read(ref _dropped);
         public long EnrichmentFailures => Interlocked.Read(ref _enrichmentFailures);
-        public TimeSpan OldestItemAge => _oldestTicks == 0 ? TimeSpan.Zero : DateTimeOffset.UtcNow - new DateTimeOffset(Interlocked.Read(ref _oldestTicks), TimeSpan.Zero);
+        public TimeSpan OldestItemAge => Interlocked.Read(ref _oldestTicks) is var ticks and not 0 ? Moment.CounterNow - TimeSpan.FromTicks(ticks) : TimeSpan.Zero;
         public long Processed => Interlocked.Read(ref _processed);
         public long QueueDepth => Interlocked.Read(ref _depth);
 
-        internal void Admitted(DateTimeOffset capturedAt)
+        internal void Admitted(TimeSpan capturedAt)
         {
             Interlocked.Increment(ref _accepted);
             Interlocked.Increment(ref _depth);
-            Interlocked.CompareExchange(ref _oldestTicks, capturedAt.UtcTicks, 0);
+            Interlocked.CompareExchange(ref _oldestTicks, capturedAt.Ticks, 0);
         }
 
         internal void Completed()
@@ -33,7 +34,7 @@ namespace WinFIMLog.Health
         internal void Failed()
         { Interlocked.Increment(ref _enrichmentFailures); ItemRemoved(); }
 
-        internal void SetOldest(DateTimeOffset? value) => Interlocked.Exchange(ref _oldestTicks, value?.UtcTicks ?? 0);
+        internal void SetOldest(TimeSpan? value) => Interlocked.Exchange(ref _oldestTicks, value?.Ticks ?? 0);
 
         private void ItemRemoved() => Interlocked.Decrement(ref _depth);
     }

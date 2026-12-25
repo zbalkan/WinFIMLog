@@ -105,6 +105,8 @@ namespace WinFIMLog.Snapshots
         public string ScopeHash { get; set; } = string.Empty;
         public BaselineSource Source { get; set; }
         public string SourceIdentity { get; set; } = string.Empty;
+        /// <summary>Order of the baselines. Their times can be out of order after a clock change.</summary>
+        public long Sequence { get; set; }
         public string? StartCursor { get; set; }
         public DateTimeOffset StartedAt { get; set; }
         public BaselineStatus Status { get; set; }

@@ -17,13 +17,13 @@ namespace WinFIMLog.Utils
 
         private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
         private static readonly Lock RefreshLock = new();
-        private static DateTime _nextRefreshUtc;
+        private static TimeSpan _nextRefresh;
 
         internal static string? Resolve(string sid)
         {
             ArgumentException.ThrowIfNullOrEmpty(sid);
 
-            var now = DateTime.UtcNow;
+            var now = Moment.CounterNow;
             if (Entries.TryGetValue(sid, out var cached) && cached.ExpiresAt > now)
             {
                 return cached.AccountName;
@@ -36,10 +36,10 @@ namespace WinFIMLog.Utils
 
             lock (RefreshLock)
             {
-                if (now >= _nextRefreshUtc)
+                if (now >= _nextRefresh)
                 {
                     Refresh(now);
-                    _nextRefreshUtc = now.Add(Lifetime);
+                    _nextRefresh = now.Add(Lifetime);
                 }
             }
 
@@ -57,7 +57,7 @@ namespace WinFIMLog.Utils
         [LibraryImport("secur32.dll")]
         private static partial uint LsaGetLogonSessionData(ref Luid logonId, out IntPtr ppLogonSessionData);
 
-        private static void Refresh(DateTime now)
+        private static void Refresh(TimeSpan now)
         {
             if (LsaEnumerateLogonSessions(out var count, out var sessions) != 0)
             {
@@ -113,7 +113,7 @@ namespace WinFIMLog.Utils
             }
         }
 
-        private sealed record CacheEntry(string AccountName, DateTime ExpiresAt);
+        private sealed record CacheEntry(string AccountName, TimeSpan ExpiresAt);
 
         [StructLayout(LayoutKind.Sequential)]
         private readonly struct LsaUnicodeString

@@ -14,6 +14,7 @@ namespace WinFIMLog.FIM
         ChangeCategory ChangeCategory { get; set; }
         ConfigChangeType ConfigChangeType { get; set; }
         DateTimeOffset DateTime { get; set; }
+        long Order { get; }
         string Entity { get; set; }
         string Id { get; set; }
         int? ProcessID { get; set; }

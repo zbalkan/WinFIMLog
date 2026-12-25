@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using WinFIMLog.Configuration;
 using WinFIMLog.FIM;
+using WinFIMLog.Utils;
 using WinFIMLog.Health;
 using WinFIMLog.Snapshots;
 
@@ -270,7 +271,7 @@ namespace WinFIMLog.Jobs
             var scope = (newPath is not null ? SenderPath(configuration, newPath) : null) ??
                 (oldPath is not null ? SenderPath(configuration, oldPath) : null) ?? string.Empty;
             var notification = NormalizeRenameForScope(scope, oldPath, newPath,
-                configuration.IsMonitoredPath, DateTimeOffset.UtcNow);
+                configuration.IsMonitoredPath, Moment.Now);
             if (notification is { } value)
             {
                 _capture.TryAdmit(value);
@@ -279,13 +280,13 @@ namespace WinFIMLog.Jobs
 
         internal static RawFileSystemNotification? NormalizeRenameForScope(string scope,
             string? oldPath, string? newPath, Func<string, bool> isMonitored,
-            DateTimeOffset capturedAt) => NormalizeRename(scope,
+            Moment capturedAt) => NormalizeRename(scope,
                 oldPath is not null && isMonitored(oldPath) ? oldPath : null,
                 newPath is not null && isMonitored(newPath) ? newPath : null,
                 capturedAt);
 
         internal static RawFileSystemNotification? NormalizeRename(string scope, string? oldPath,
-            string? newPath, DateTimeOffset capturedAt)
+            string? newPath, Moment capturedAt)
         {
             if (oldPath is not null && newPath is not null)
             {
@@ -312,7 +313,7 @@ namespace WinFIMLog.Jobs
             }
 
             _capture.TryAdmit(new RawFileSystemNotification(
-                SenderPath(configuration, path) ?? string.Empty, path, category, DateTimeOffset.UtcNow,
+                SenderPath(configuration, path) ?? string.Empty, path, category, Moment.Now,
                 NeedsConfirmation: needsConfirmation));
         }
 

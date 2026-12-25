@@ -109,7 +109,7 @@ namespace WinFIMLog
             var latest = new Dictionary<string, T>(changes.Count, StringComparer.OrdinalIgnoreCase);
             foreach (var change in changes)
             {
-                if (!latest.TryGetValue(change.Entity, out var current) || change.DateTime > current.DateTime)
+                if (!latest.TryGetValue(change.Entity, out var current) || change.Order > current.Order)
                 {
                     latest[change.Entity] = change;
                 }

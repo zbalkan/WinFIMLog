@@ -42,10 +42,10 @@ namespace WinFIMLog.Jobs
         private readonly Dictionary<string, FileEntries> _files = new(StringComparer.OrdinalIgnoreCase);
         private readonly Lock _lock = new();
         private readonly HashSet<Entry> _used = [];
-        private DateTimeOffset _cleanedAt;
+        private TimeSpan _cleanedAt;
 
         /// <summary>Whether a program that opens the file would add nothing to what is known.</summary>
-        internal bool IsKnown(string path, DateTimeOffset now)
+        internal bool IsKnown(string path, TimeSpan now)
         {
             lock (_lock)
             {
@@ -55,7 +55,7 @@ namespace WinFIMLog.Jobs
             }
         }
 
-        internal void Record(string path, FileActions actions, FileAuthor author, DateTimeOffset now)
+        internal void Record(string path, FileActions actions, FileAuthor author, TimeSpan now)
         {
             lock (_lock)
             {
@@ -101,7 +101,7 @@ namespace WinFIMLog.Jobs
         /// <param name="confidence">
         /// High if only one program did such a thing, Low if the program is only the most likely one.
         /// </param>
-        internal bool TryFind(string path, FileActions wanted, DateTimeOffset notifiedAt, out FileAuthor author,
+        internal bool TryFind(string path, FileActions wanted, TimeSpan notifiedAt, out FileAuthor author,
             out string confidence, out string? doubt)
         {
             lock (_lock)
@@ -166,7 +166,7 @@ namespace WinFIMLog.Jobs
             }
         }
 
-        private void RemoveOld(DateTimeOffset now)
+        private void RemoveOld(TimeSpan now)
         {
             foreach (var (path, entries) in _files)
             {
@@ -186,10 +186,10 @@ namespace WinFIMLog.Jobs
         private sealed class Entry
         {
             internal FileActions Actions { get; set; }
-            internal DateTimeOffset At { get; set; }
+            internal TimeSpan At { get; set; }
             internal FileAuthor Author { get; set; }
             internal bool Reported { get; set; }
-            internal DateTimeOffset Since { get; init; }
+            internal TimeSpan Since { get; init; }
         }
     }
 }

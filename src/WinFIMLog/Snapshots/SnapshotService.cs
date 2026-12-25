@@ -226,7 +226,7 @@ namespace WinFIMLog.Snapshots
         private async Task RunSourceLoop(BaselineSource source, ChannelReader<SnapshotRequest> requests,
                                     CancellationToken cancellationToken)
         {
-            var due = DateTimeOffset.MinValue;
+            var due = TimeSpan.Zero;
             var failures = 0;
             while (!cancellationToken.IsCancellationRequested)
             {
@@ -237,7 +237,7 @@ namespace WinFIMLog.Snapshots
                     continue;
                 }
 
-                var now = DateTimeOffset.UtcNow;
+                var now = Moment.CounterNow;
                 if (now < due)
                 {
                     var request = await WaitForRequestOrDelay(requests, due - now, cancellationToken);
@@ -268,7 +268,7 @@ namespace WinFIMLog.Snapshots
                     failures = 0;
                     var interval = source == BaselineSource.FileSystem
                         ? configuration.FileSystemSnapshotInterval : configuration.RegistrySnapshotInterval;
-                    due = DateTimeOffset.UtcNow.AddSeconds(interval);
+                    due = Moment.CounterNow + TimeSpan.FromSeconds(interval);
                 }
                 else
                 {
@@ -276,7 +276,7 @@ namespace WinFIMLog.Snapshots
                     state.Failed(source, failures);
                     health.CoverageGap($"{source}Snapshot", configuration.ScopeHash,
                         $"ScanFailed;RetryAttempt={failures}", 0);
-                    due = DateTimeOffset.UtcNow.Add(RetryDelay(failures));
+                    due = Moment.CounterNow + RetryDelay(failures);
                 }
             }
         }

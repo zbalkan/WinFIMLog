@@ -143,20 +143,13 @@ namespace WinFIMLog.Jobs
 
                 kernel.RegistryKCBCreate += UpdateCache;
                 kernel.RegistryKCBDelete += DeleteCache;
-                var results = new RegistryCreateResults();
-                AddCreateResults(session, results);
-                kernel.RegistryCreate += data =>
-                {
-                    if (!results.CreatedNothing(data.ThreadID, data.KeyName,
-                            data.TimeStampRelativeMSec - data.ElapsedTimeMSec))
-                    {
-                        ProcessEvent(data);
-                    }
-                };
-                kernel.RegistryDelete += ProcessEvent;
+                var results = new RegistryCallResults();
+                AddCallResults(session, results);
+                kernel.RegistryCreate += data => ProcessChange(data, RegistryCall.CreateKey, results);
+                kernel.RegistryDelete += data => ProcessChange(data, RegistryCall.DeleteKey, results);
                 kernel.RegistrySetValue += ProcessEvent;
-                kernel.RegistryDeleteValue += ProcessEvent;
-                kernel.RegistrySetInformation += ProcessEvent;
+                kernel.RegistryDeleteValue += data => ProcessChange(data, RegistryCall.DeleteValue, results);
+                kernel.RegistrySetInformation += data => ProcessChange(data, RegistryCall.SetInformation, results);
                 return session;
             }
             catch
@@ -166,28 +159,48 @@ namespace WinFIMLog.Jobs
             }
         }
 
-        private void AddCreateResults(TraceEventSession session, RegistryCreateResults results)
+        private void ProcessChange(RegistryTraceData data, RegistryCall call, RegistryCallResults results)
+        {
+            var endedAt = data.TimeStampRelativeMSec;
+            if (!results.ChangedNothing(data.ThreadID, call, endedAt - data.ElapsedTimeMSec, endedAt))
+            {
+                ProcessEvent(data);
+            }
+        }
+
+        private void AddCallResults(TraceEventSession session, RegistryCallResults results)
         {
             try
             {
-                session.EnableProvider(RegistryCreateResults.Provider, TraceEventLevel.Verbose,
-                    RegistryCreateResults.CreateKeyKeyword);
+                session.EnableProvider(RegistryCallResults.Provider, TraceEventLevel.Verbose,
+                    RegistryCallResults.Keywords);
                 session.Source.Dynamic.All += data =>
                 {
-                    if (data.ProviderGuid == RegistryCreateResults.Provider &&
-                        (int)data.ID == RegistryCreateResults.CreateKeyEvent)
+                    if (data.ProviderGuid != RegistryCallResults.Provider)
                     {
-                        results.Record(data.ThreadID, data.PayloadByName("RelativeName") as string ?? string.Empty,
-                            data.TimeStampRelativeMSec,
+                        return;
+                    }
+
+                    var call = (RegistryCall)(int)data.ID;
+                    var detail = call switch
+                    {
+                        RegistryCall.CreateKey => "Disposition",
+                        RegistryCall.SetInformation => "InfoClass",
+                        RegistryCall.DeleteKey or RegistryCall.DeleteValue => string.Empty,
+                        _ => null
+                    };
+                    if (detail is not null)
+                    {
+                        results.Record(data.ThreadID, call, data.TimeStampRelativeMSec,
                             Convert.ToInt64(data.PayloadByName("Status"), CultureInfo.InvariantCulture),
-                            Convert.ToInt64(data.PayloadByName("Disposition"), CultureInfo.InvariantCulture));
+                            detail.Length == 0 ? null : Convert.ToInt64(data.PayloadByName(detail), CultureInfo.InvariantCulture));
                     }
                 };
             }
             catch (Exception ex)
             {
                 // Too many findings are better than none.
-                _logger.LogWarning(ex, "Opening an existing registry key can be reported as creating it.");
+                _logger.LogWarning(ex, "Registry calls that change nothing can be reported as changes.");
             }
         }
 

@@ -281,7 +281,7 @@ Add `--remove-files` to remove the installed application directory as well. If y
 
 You need .NET 10 for the service. Version metadata is centralized in `Directory.Build.props`, and the `Publish WinFIMLog release` GitHub Actions workflow reads that version to tag and package a win-x64 release asset. Building the event provider needs the Windows SDK (`mc.exe` and `rc.exe`). The installer is built into the service executable and does not require WiX Toolset or the legacy .NET Framework feature set.
 
-`NtfsReader` is tracked as a Git submodule. Clone WinFIMLog with the submodule populated, or initialize it before restoring, building, or testing. The parent repository records the NtfsReader commit used by each WinFIMLog revision; the commands below therefore check out that pinned revision rather than an arbitrary current NtfsReader branch tip.[1]
+`NtfsReader` is tracked as a Git submodule. Clone WinFIMLog with the submodule populated, or initialize it before restoring, building, or testing. The parent repository records the NtfsReader commit used by each WinFIMLog revision; the commands below therefore check out that pinned revision rather than an arbitrary current NtfsReader branch tip. See the [Git documentation on submodules](https://git-scm.com/docs/git-submodule).
 
 ```powershell
 # New clone
@@ -305,10 +305,6 @@ dotnet restore .\WinFIMLog.slnx
 dotnet build .\WinFIMLog.slnx --configuration Release --no-restore
 dotnet test .\WinFIMLog.slnx --configuration Release --no-build
 ```
-
-## References
-
-[1]: https://git-scm.com/docs/git-submodule "Git documentation: git-submodule"
 
 ## Special thanks to:
 

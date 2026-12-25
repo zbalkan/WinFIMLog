@@ -9,6 +9,7 @@ using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Microsoft.Diagnostics.Tracing.Session;
 using Microsoft.Extensions.Logging;
+using WinFIMLog.Configuration;
 using WinFIMLog.FIM;
 using WinFIMLog.Health;
 using WinFIMLog.Snapshots;
@@ -208,8 +209,9 @@ namespace WinFIMLog.Jobs
             _keyCache.Remove(data.KeyHandle);
 
         private string GetFullKeyName(ulong keyHandle, string eventKeyName, string eventValueName) =>
-            CombineFullKeyName(keyHandle != 0 && _keyCache.TryGet(keyHandle, out var keyName) ? keyName : null,
-                eventKeyName, eventValueName);
+            RegistryLinks.ToCommonPath(CombineFullKeyName(
+                keyHandle != 0 && _keyCache.TryGet(keyHandle, out var keyName) ? keyName : null,
+                eventKeyName, eventValueName));
 
         internal static string CombineFullKeyName(string? cachedKeyName, string? eventKeyName,
             string? eventValueName)

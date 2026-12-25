@@ -9,9 +9,9 @@ Kernel registry ETW reports a loaded user hive as `HKEY_USERS\<SID>`, while admi
 
 ## Decision
 
-`HKEY_CURRENT_USER` means the corresponding path in **every loaded user SID hive**. WinFIMLog normalises an ETW name of `HKEY_USERS\<SID>\<path>` to `HKEY_CURRENT_USER\<path>` for matching only. A SID component must begin `S-1-`; `.DEFAULT` and other non-SID hives are not implied. The event keeps the user SID and shortens only the root name, as in `HKU\<SID>\<path>`.
+`HKEY_CURRENT_USER` means the corresponding path in **every loaded user SID hive**. WinFIMLog normalises an ETW name of `HKEY_USERS\<SID>\<path>` to `HKEY_CURRENT_USER\<path>` for matching only. A SID component must begin `S-1-`; other hives are not implied. Windows stores the hive of the system account as `.DEFAULT`, which WinFIMLog names `S-1-5-18`, and the classes of a user as `<SID>_Classes`, which it names `<SID>\Software\Classes`. The event keeps the user SID and shortens only the root name, as in `HKU\<SID>\<path>`.
 
-An explicitly configured `HKEY_USERS` path remains literal. It selects only that path or SID and is not rewritten. Exclusions use the same rules and take precedence over inclusions.
+An explicitly configured `HKEY_USERS` path remains literal. It selects only that path or SID. Exclusions use the same rules and take precedence over inclusions.
 
 ## Consequences
 

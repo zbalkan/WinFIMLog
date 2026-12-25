@@ -36,7 +36,7 @@ function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { thr
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
 $createdRun = $false
-$marker = $byThis = $byChild = $series = $ended = $task = $null
+$marker = $byThis = $byChild = $series = $ended = $task = $createdKey = $null
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -65,6 +65,20 @@ try {
     $hostile = Get-WinFIMLogFields (Wait-RegistryEvent $names[1])
     Assert ($hostile.Details.StartsWith('x\u000AUsername: SYSTEM') -and $hostile.Details.EndsWith(']')) 'line break is escaped and oversized data is marked as truncated'
     Assert ($hostile.ProcessId -match '^\d+$') 'fields after hostile data keep their position'
+
+    # Programs use the same call to create a key and to open an existing one. Only a creation is a
+    # finding. For a nested key, Windows first refuses the whole path and then creates each part.
+    $createdKey = "winfimlog-key-$([Guid]::NewGuid().ToString('N'))"
+    $regPath = "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\$createdKey"
+    $createdAt = Get-Date
+    & reg.exe add $regPath /f | Out-Null
+    foreach ($repeat in 1..5) { & reg.exe add $regPath /f | Out-Null }
+    & reg.exe add "$regPath\outer\inner" /f | Out-Null
+    & reg.exe add $regPath /v $createdKey /d last /f | Out-Null
+    [void](Wait-RegistryEvent $createdKey)
+    $created = @(Get-WinFIMLogEvent -StartTime $createdAt -Id 7786 | ForEach-Object { $_.Fields.TargetObject } | Where-Object { $_ -like "*$createdKey*" } | Sort-Object)
+    Write-Host "Created keys: $($created -join '; ')"
+    Assert (($created -join '|') -eq (@($regPath, "$regPath\outer", "$regPath\outer\inner") -join '|')) 'each new key is reported once and an existing key is not reported as created'
 
     # A file change must name who made it: a running program completely, and a program that has
     # already ended at least by name.
@@ -208,6 +222,7 @@ finally {
     # Another program may have used the key in the meantime.
     $key = Get-Item $run -ErrorAction SilentlyContinue
     $byThis, $byChild | Where-Object { $_ } | Remove-Item -Force -ErrorAction SilentlyContinue
+    if ($createdKey) { Remove-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\$createdKey" -Recurse -Force -ErrorAction SilentlyContinue }
     if ($task) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }
     if ($ended) { Remove-Item (Join-Path $env:SystemRoot "System32\$ended-*.txt") -Force -ErrorAction SilentlyContinue }
     if ($series) { Remove-Item (Join-Path $env:SystemRoot "System32\$series-*.txt") -Force -ErrorAction SilentlyContinue }

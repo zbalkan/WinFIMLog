@@ -88,3 +88,5 @@ Assert ((Invoke-Installer 'install', '--quiet', '--install-dir', "$env:SystemRoo
 Assert ($output -match '^WinFIMLog could not be installed' -and $output -notmatch 'Unhandled|\n\s+at ') 'a failed installation gives a readable message'
 
 Write-Host 'Installer test with files in use passed.' -ForegroundColor Green
+# Without this, the exit code of the failed installation would decide the step.
+exit 0

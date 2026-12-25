@@ -81,7 +81,10 @@ jobs:
 
       - name: Verify executable
         shell: pwsh
-        run: if (-not (Test-Path artifacts/win-x64/WinFIMLog.exe)) { throw 'Published executable is missing.' }
+        run: |
+          if (-not (Test-Path artifacts/win-x64/WinFIMLog.exe)) { throw 'Published executable is missing.' }
+          $scripts = @(Get-ChildItem artifacts/win-x64 -Recurse -Include *.ps1, *.psm1, *.cmd, *.bat)
+          if ($scripts) { throw "The package contains scripts: $($scripts.Name -join ', ')" }
 
       - name: Upload test results
         if: always()

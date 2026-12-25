@@ -39,6 +39,7 @@ namespace WinFIMLog.Jobs
 
         private readonly IHealthReporter _health;
         private readonly RegistryKcbCache _keyCache = new();
+        private readonly ProcessTracker _processes = new();
         private readonly ILogger _logger;
 
         private readonly IBuffer<RegistryChange> _messageStore;
@@ -143,17 +144,16 @@ namespace WinFIMLog.Jobs
                     session.Source,
                     KernelTraceEventParser.ParserTrackingOptions.None);
 
-                var processes = new ProcessTracker();
-                processes.Follow(kernel);
+                _processes.Follow(kernel);
                 kernel.RegistryKCBCreate += UpdateCache;
                 kernel.RegistryKCBDelete += DeleteCache;
                 var results = new RegistryCallResults();
                 AddCallResults(session, results);
-                kernel.RegistryCreate += data => ProcessChange(data, RegistryCall.CreateKey, results, processes);
-                kernel.RegistryDelete += data => ProcessChange(data, RegistryCall.DeleteKey, results, processes);
-                kernel.RegistrySetValue += data => ProcessChange(data, RegistryCall.SetValue, results, processes);
-                kernel.RegistryDeleteValue += data => ProcessChange(data, RegistryCall.DeleteValue, results, processes);
-                kernel.RegistrySetInformation += data => ProcessChange(data, RegistryCall.SetInformation, results, processes);
+                kernel.RegistryCreate += data => ProcessChange(data, RegistryCall.CreateKey, results);
+                kernel.RegistryDelete += data => ProcessChange(data, RegistryCall.DeleteKey, results);
+                kernel.RegistrySetValue += data => ProcessChange(data, RegistryCall.SetValue, results);
+                kernel.RegistryDeleteValue += data => ProcessChange(data, RegistryCall.DeleteValue, results);
+                kernel.RegistrySetInformation += data => ProcessChange(data, RegistryCall.SetInformation, results);
                 return session;
             }
             catch
@@ -163,14 +163,13 @@ namespace WinFIMLog.Jobs
             }
         }
 
-        private void ProcessChange(RegistryTraceData data, RegistryCall call, RegistryCallResults results,
-            ProcessTracker processes)
+        private void ProcessChange(RegistryTraceData data, RegistryCall call, RegistryCallResults results)
         {
             var endedAt = data.TimeStampRelativeMSec;
             if (!results.ChangedNothing(data.ThreadID, call, endedAt - data.ElapsedTimeMSec, endedAt,
                 out var written))
             {
-                ProcessEvent(data, written, processes);
+                ProcessEvent(data, written);
             }
         }
 
@@ -372,7 +371,7 @@ namespace WinFIMLog.Jobs
             return configuration.IsMonitoredKey(keyName);
         }
 
-        private void ProcessEvent(RegistryTraceData ev, RegistryValueWrite? written, ProcessTracker processes)
+        private void ProcessEvent(RegistryTraceData ev, RegistryValueWrite? written)
         {
             try
             {
@@ -382,7 +381,7 @@ namespace WinFIMLog.Jobs
                 if (IsMonitoredEvent(configuration, keyName, ev.ProcessID))
                 {
                     Debug.WriteLine($"Processing event: {ev.EventName} for {keyName}");
-                    var change = new RegistryChange(ev, keyName, written, processes)
+                    var change = new RegistryChange(ev, keyName, written, _processes)
                     {
                         ScopeHash = configuration.ScopeHash
                     };
@@ -405,6 +404,7 @@ namespace WinFIMLog.Jobs
                 // Loss can include a KCB delete. Discard potentially stale handle bindings;
                 // the snapshot requested below is the authoritative recovery path.
                 _keyCache.Clear();
+                _processes.EventsLost();
                 try
                 {
                     SeedKeyCache(cancellationToken);

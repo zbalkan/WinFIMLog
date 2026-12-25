@@ -73,6 +73,21 @@ public sealed class OptionalAttributionTests
     }
 
     [TestMethod]
+    public void Lost_events_make_known_processes_uncertain_until_they_are_seen_starting()
+    {
+        var store = new ProcessInstanceStore();
+        store.Record(new ProcessInstanceEvidence(321, "first", Started));
+
+        store.MarkUncertain();
+
+        Assert.IsTrue(store.TryResolve(321, Started.AddSeconds(1), out var process));
+        Assert.IsTrue(process.Uncertain);
+        store.Record(new ProcessInstanceEvidence(321, "second", Started.AddSeconds(2)));
+        Assert.IsTrue(store.TryResolve(321, Started.AddSeconds(3), out process));
+        Assert.IsFalse(process.Uncertain);
+    }
+
+    [TestMethod]
     public void Reused_process_id_is_not_attributed_to_the_wrong_process()
     {
         var store = new ProcessInstanceStore();

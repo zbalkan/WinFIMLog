@@ -89,7 +89,7 @@ namespace WinFIMLog.FIM
             var (status, missingReason, process) = processes.Resolve(data.ProcessID, timestamp);
             AttributionStatus = status;
             AttributionMethod = ProcessTracker.Method;
-            AttributionConfidence = process is null ? "None" : "High";
+            AttributionConfidence = process is null ? "None" : missingReason is null ? "High" : "Low";
             AttributionSourceTimestamp = timestamp;
             AttributionMissingReason = missingReason;
             ProcessName = process?.ProcessName ?? data.ProcessName;

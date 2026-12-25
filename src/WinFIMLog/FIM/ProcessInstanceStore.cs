@@ -28,6 +28,16 @@ namespace WinFIMLog.FIM
             }
         }
 
+        /// <summary>Notes that events were lost. A known process can have ended, and its ID can be reused.</summary>
+        public void MarkUncertain()
+        {
+            foreach (var (processId, instance) in instances)
+            {
+                // Fails when a new process was recorded in the meantime, which is then certain.
+                instances.TryUpdate(processId, instance with { Uncertain = true }, instance);
+            }
+        }
+
         public void MarkRundownComplete() => RundownComplete = true;
 
         public void Record(ProcessInstanceEvidence evidence) => instances[evidence.ProcessId] = evidence;
@@ -48,5 +58,6 @@ namespace WinFIMLog.FIM
         string? Username = null,
         string? UserSid = null,
         string? Image = null,
-        DateTimeOffset? EndedAt = null);
+        DateTimeOffset? EndedAt = null,
+        bool Uncertain = false);
 }

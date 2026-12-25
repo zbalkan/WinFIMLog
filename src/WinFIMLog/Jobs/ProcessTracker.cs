@@ -27,12 +27,16 @@ namespace WinFIMLog.Jobs
             kernel.ProcessStop += End;
         }
 
+        /// <summary>Call this when the session has lost events.</summary>
+        internal void EventsLost() => _processes.MarkUncertain();
+
+        /// <returns>For an attributed event, a reason means that the process is not certain.</returns>
         internal (AttributionStatus Status, string? MissingReason, ProcessInstanceEvidence? Process) Resolve(
             int processId, DateTimeOffset at)
         {
             if (_processes.TryResolve(processId, at, out var process))
             {
-                return (AttributionStatus.Attributed, null, process);
+                return (AttributionStatus.Attributed, process.Uncertain ? "KernelEventsLost" : null, process);
             }
 
             return _processes.RundownComplete

@@ -34,8 +34,9 @@ events after the local delivery boundary.
 ## Consequences
 
 Deployment needs `WinFIMLog.EventProvider.dll` and `WinFIMLog.man` next to the executable. Windows
-reads the names and message texts from the DLL. `scripts/install-event-channels.ps1` registers the
-provider after service creation and before start. `scripts/uninstall-event-channels.ps1` removes it.
+reads the names and message texts from the DLL. The executable itself registers the
+provider after service creation and before start, and removes it during uninstall. The package contains no
+scripts, because a policy that allows only signed scripts would block the installation.
 
 Service messages do not pass the outbox, because the outbox logs its own failures. They are therefore
 best effort: Windows can drop one without telling the service. Findings, coverage gaps and health

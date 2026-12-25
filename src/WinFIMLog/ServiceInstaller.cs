@@ -13,6 +13,9 @@ namespace WinFIMLog
         private const string Description = "A File Integrity Monitoring service that keeps track of file changes in specified folders.";
         private const string DisplayName = "WinFIMLog";
 
+        // Versions up to 0.2.2 registered the event provider with these scripts.
+        private static readonly string[] ScriptsOfOlderVersions = ["install-event-channels.ps1", "uninstall-event-channels.ps1"];
+
         // Longer than the host's 30-second shutdown limit, which the event drain may use in full.
         private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(60);
 
@@ -108,6 +111,11 @@ namespace WinFIMLog
 
             Directory.CreateDirectory(installDirectory);
             FilesInUse.DeleteSetAside(installDirectory);
+            foreach (var script in ScriptsOfOlderVersions)
+            {
+                File.Delete(Path.Combine(installDirectory, script));
+            }
+
             CopyApplicationFiles(Path.GetDirectoryName(sourceExecutable)!, installDirectory, sourceExecutable, targetExecutable);
 
             var quotedBinaryPath = Quote(targetExecutable);
@@ -122,7 +130,7 @@ namespace WinFIMLog
 
             RunSc("description", ServiceName, Description);
             RunSc("failure", ServiceName, "reset=", "86400", "actions=", "restart/60000/restart/60000/restart/60000");
-            RunPowerShell(Path.Combine(installDirectory, "install-event-channels.ps1"));
+            EventProviderInstaller.Register(installDirectory);
 
             if (startService)
             {
@@ -139,20 +147,7 @@ namespace WinFIMLog
 
         private static string Quote(string value) => $"\"{value}\"";
 
-        private static void RunPowerShell(string script)
-        {
-            var result = RunProcess("powershell.exe", "-NoProfile", "-NonInteractive",
-                "-ExecutionPolicy", "Bypass", "-File", script);
-            if (result.ExitCode != 0)
-            {
-                throw new InvalidOperationException($"Event channel configuration failed with exit code {result.ExitCode}.{Environment.NewLine}{result.Output}");
-            }
-
-            // Shows warnings, such as a log file that could not be deleted.
-            Console.Write(result.Output);
-        }
-
-        private static ProcessResult RunProcess(string fileName, params string[] arguments)
+        internal static ProcessResult RunProcess(string fileName, params string[] arguments)
         {
             using var process = new Process();
             process.StartInfo.FileName = fileName;
@@ -229,13 +224,12 @@ namespace WinFIMLog
 
             if (serviceExists)
             {
-                var removalScript = Path.Combine(installDirectory, "uninstall-event-channels.ps1");
-                if (File.Exists(removalScript))
-                {
-                    RunPowerShell(removalScript);
-                }
-
                 RunSc("delete", ServiceName);
+            }
+
+            if (EventProviderInstaller.Remove(installDirectory) is { } logFile)
+            {
+                Console.WriteLine($"Windows still uses the event log file '{logFile}'. Close Event Viewer and every terminal window that showed WinFIMLog events, then run uninstall again. If the file remains, delete it after a restart.");
             }
 
             if (removeFiles && Directory.Exists(installDirectory) && !FilesInUse.DeleteDirectory(installDirectory))
@@ -259,6 +253,6 @@ namespace WinFIMLog
             Console.WriteLine("  -u, --uninstall    Stop and remove the Windows Service");
         }
 
-        private sealed record ProcessResult(int ExitCode, string Output);
+        internal sealed record ProcessResult(int ExitCode, string Output);
     }
 }

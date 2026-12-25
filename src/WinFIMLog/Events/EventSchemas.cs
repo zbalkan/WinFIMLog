@@ -77,6 +77,11 @@ namespace WinFIMLog.Events
             [
                 "OccurredAt", RecordIdField, "ScopeHash", "Scope", "Reason", "FallbackAlgorithm"
             ],
+            ["ClockChanged"] =
+            [
+                "OccurredAt", RecordIdField, "ScopeHash", "Reason", "PreviousTime", "CurrentTime", "DifferenceMs",
+                "PreviousTimeZone", "CurrentTimeZone", "PreviousUtcOffsetMinutes", "CurrentUtcOffsetMinutes"
+            ],
             ["ServiceMessage"] =
             [
                 "OccurredAt", RecordIdField, "Component", "Message", "Exception"

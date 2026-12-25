@@ -25,6 +25,7 @@ namespace WinFIMLog.Events
         // 7796 belonged to the removed aggregation summary. Do not reuse it.
         internal const ushort SecurityAuditAttribution = 7797;
         internal const ushort TpmIntegrityUnavailable = 7798;
+        internal const ushort ClockChanged = 7799;
 
         private static readonly IReadOnlyDictionary<ushort, string> RecordTypes =
             new Dictionary<ushort, string>
@@ -45,7 +46,8 @@ namespace WinFIMLog.Events
                 [ConfigurationChanged] = "ConfigurationChanged",
                 [BaselineFinding] = "BaselineFinding",
                 [SecurityAuditAttribution] = "SecurityAuditAttribution",
-                [TpmIntegrityUnavailable] = "TpmIntegrityUnavailable"
+                [TpmIntegrityUnavailable] = "TpmIntegrityUnavailable",
+                [ClockChanged] = "ClockChanged"
             };
 
         internal static IEnumerable<ushort> EventIds => RecordTypes.Keys;
@@ -62,7 +64,7 @@ namespace WinFIMLog.Events
         internal static EventLogEntryType EntryType(ushort eventId, bool errorFallback = false) => eventId switch
         {
             CoverageGap or SinkFailure or ServiceError or TpmIntegrityUnavailable => EventLogEntryType.Error,
-            ServiceWarning or ConfigurationChanged or BaselineFinding => EventLogEntryType.Warning,
+            ServiceWarning or ConfigurationChanged or ClockChanged or BaselineFinding => EventLogEntryType.Warning,
             _ when errorFallback => EventLogEntryType.Error,
             _ => EventLogEntryType.Information
         };

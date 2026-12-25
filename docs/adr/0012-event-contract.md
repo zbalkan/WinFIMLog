@@ -41,6 +41,7 @@ will not change name, position or meaning.
 | 7796 | — | Retired aggregation summary; not reused |
 | 7797 | Information | Optional native Security-audit attribution evidence |
 | 7798 | Error | TPM baseline integrity unavailable |
+| 7799 | Warning | Clock set or time zone changed |
 
 ### Fields
 
@@ -59,6 +60,7 @@ All except service messages continue with `ScopeHash`, the identity of the effec
 | 7794 | ConfigurationChanged | `PreviousScopeHash`, `CurrentScopeHash` |
 | 7797 | SecurityAuditAttribution | `NativeEventId`, `NativeProvider`, `SubjectUserSid`, `SubjectUserName`, `ObjectName`, `OldValue`, `NewValue`, `NativeEvidence` |
 | 7798 | TpmIntegrityUnavailable | `Scope`, `Reason`, `FallbackAlgorithm` |
+| 7799 | ClockChanged | `Reason`, `PreviousTime`, `CurrentTime`, `DifferenceMs`, `PreviousTimeZone`, `CurrentTimeZone`, `PreviousUtcOffsetMinutes`, `CurrentUtcOffsetMinutes` |
 | 7770, 7771, 7780 | ServiceMessage | `Component`, `Message`, `Exception` |
 
 All values are text. A missing value is empty. Control characters are written as `\uXXXX`, so

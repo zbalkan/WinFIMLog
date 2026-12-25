@@ -79,6 +79,7 @@ public sealed class EventProviderTests
             health.Heartbeat(new HealthMetrics());
             health.SinkFailure("sink", "reason", 1);
             health.SourceRecovered("source", "scope", "action");
+            health.ClockChanged(new ClockChange("reason", default, default, new TimeZoneState("UTC", 0), new TimeZoneState("UTC", 0)));
             health.TpmIntegrityUnavailable("scope", "reason");
             sink.Write(FindingEventFactory.Registry(Change()));
             sink.Write(FindingEventFactory.FileSystem(new FileSystemChange

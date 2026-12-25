@@ -53,7 +53,10 @@ namespace WinFIMLog
         /// <returns>False if files are in use. Windows then removes the rest at the next restart.</returns>
         internal static bool DeleteDirectory(string directory)
         {
-            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).ToArray())
+            // The running program comes last: once its file has another name, .NET can no longer load
+            // assemblies from it.
+            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+                .OrderBy(IsRunningProgram).ToArray())
             {
                 if (!TryDelete(file))
                 {
@@ -80,6 +83,9 @@ namespace WinFIMLog
                 return false;
             }
         }
+
+        private static bool IsRunningProgram(string path) =>
+            string.Equals(path, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase);
 
         // The new name is unique. A later installation therefore never puts a file where Windows has
         // been told to delete one.

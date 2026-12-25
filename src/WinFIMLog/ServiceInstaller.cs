@@ -13,6 +13,9 @@ namespace WinFIMLog
         private const string Description = "A File Integrity Monitoring service that keeps track of file changes in specified folders.";
         private const string DisplayName = "WinFIMLog";
 
+        // Versions up to 0.2.2 registered the event provider with these scripts.
+        private static readonly string[] ScriptsOfOlderVersions = ["install-event-channels.ps1", "uninstall-event-channels.ps1"];
+
         // Longer than the host's 30-second shutdown limit, which the event drain may use in full.
         private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(60);
 
@@ -95,7 +98,7 @@ namespace WinFIMLog
 
         private static void Install(string[] args)
         {
-            var installDirectory = GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory();
+            var installDirectory = Path.GetFullPath(GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory());
             var startService = HasOption(args, "--start");
             var sourceExecutable = GetCurrentExecutablePath();
             var targetExecutable = Path.Combine(installDirectory, Path.GetFileName(sourceExecutable));
@@ -109,6 +112,10 @@ namespace WinFIMLog
             Directory.CreateDirectory(installDirectory);
             FilesInUse.DeleteSetAside(installDirectory);
             CopyApplicationFiles(Path.GetDirectoryName(sourceExecutable)!, installDirectory, sourceExecutable, targetExecutable);
+            foreach (var script in ScriptsOfOlderVersions)
+            {
+                File.Delete(Path.Combine(installDirectory, script));
+            }
 
             var quotedBinaryPath = Quote(targetExecutable);
             if (serviceExists)
@@ -122,7 +129,7 @@ namespace WinFIMLog
 
             RunSc("description", ServiceName, Description);
             RunSc("failure", ServiceName, "reset=", "86400", "actions=", "restart/60000/restart/60000/restart/60000");
-            RunPowerShell(Path.Combine(installDirectory, "install-event-channels.ps1"));
+            EventProviderInstaller.Register(installDirectory);
 
             if (startService)
             {
@@ -139,20 +146,7 @@ namespace WinFIMLog
 
         private static string Quote(string value) => $"\"{value}\"";
 
-        private static void RunPowerShell(string script)
-        {
-            var result = RunProcess("powershell.exe", "-NoProfile", "-NonInteractive",
-                "-ExecutionPolicy", "Bypass", "-File", script);
-            if (result.ExitCode != 0)
-            {
-                throw new InvalidOperationException($"Event channel configuration failed with exit code {result.ExitCode}.{Environment.NewLine}{result.Output}");
-            }
-
-            // Shows warnings, such as a log file that could not be deleted.
-            Console.Write(result.Output);
-        }
-
-        private static ProcessResult RunProcess(string fileName, params string[] arguments)
+        internal static ProcessResult RunProcess(string fileName, params string[] arguments)
         {
             using var process = new Process();
             process.StartInfo.FileName = fileName;
@@ -211,8 +205,10 @@ namespace WinFIMLog
 
         private static void Uninstall(string[] args)
         {
+            // The last step can rename the running program, and .NET cannot load the console after that.
+            var output = Console.Out;
             var removeFiles = HasOption(args, "--remove-files");
-            var installDirectory = GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory();
+            var installDirectory = Path.GetFullPath(GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory());
             var serviceExists = ServiceExists();
             if (serviceExists)
             {
@@ -227,23 +223,22 @@ namespace WinFIMLog
                 throw new InvalidOperationException(retirementReason);
             }
 
+            if (EventProviderInstaller.Remove(installDirectory) is { } logFile)
+            {
+                output.WriteLine($"Windows still uses the event log file '{logFile}'. Close Event Viewer and every terminal window that showed WinFIMLog events, then run uninstall again. If the file remains, delete it after a restart.");
+            }
+
             if (serviceExists)
             {
-                var removalScript = Path.Combine(installDirectory, "uninstall-event-channels.ps1");
-                if (File.Exists(removalScript))
-                {
-                    RunPowerShell(removalScript);
-                }
-
                 RunSc("delete", ServiceName);
             }
 
             if (removeFiles && Directory.Exists(installDirectory) && !FilesInUse.DeleteDirectory(installDirectory))
             {
-                Console.WriteLine($"Another program still uses files in '{installDirectory}'. Windows deletes them at the next restart.");
+                output.WriteLine($"Another program still uses files in '{installDirectory}'. Windows deletes them at the next restart.");
             }
 
-            Console.WriteLine($"{ServiceName} was removed.");
+            output.WriteLine($"{ServiceName} was removed.");
         }
 
         private static void WriteUsage()
@@ -259,6 +254,6 @@ namespace WinFIMLog
             Console.WriteLine("  -u, --uninstall    Stop and remove the Windows Service");
         }
 
-        private sealed record ProcessResult(int ExitCode, string Output);
+        internal sealed record ProcessResult(int ExitCode, string Output);
     }
 }

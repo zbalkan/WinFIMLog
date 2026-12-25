@@ -81,7 +81,10 @@ jobs:
 
       - name: Verify executable
         shell: pwsh
-        run: if (-not (Test-Path artifacts/win-x64/WinFIMLog.exe)) { throw 'Published executable is missing.' }
+        run: |
+          if (-not (Test-Path artifacts/win-x64/WinFIMLog.exe)) { throw 'Published executable is missing.' }
+          $unexpected = @(Get-ChildItem artifacts/win-x64 -Recurse -File | Where-Object Extension -notin '.exe', '.dll', '.man', '.pdb')
+          if ($unexpected) { throw "The package contains unexpected files: $($unexpected.Name -join ', ')" }
 
       - name: Upload test results
         if: always()

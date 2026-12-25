@@ -1,5 +1,6 @@
 #Requires -RunAsAdministrator
-# Checks that an upgrade and an uninstall work while another program shows events of WinFIMLog.
+# Checks that an upgrade and an uninstall work while another program shows events of WinFIMLog, and
+# on a host whose policy allows only signed scripts.
 # Windows loads the event provider DLL into such a program and keeps it until the program ends.
 param([Parameter(Mandatory)][string]$Executable)
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,10 @@ function Invoke-Installer([string[]]$Arguments) {
     return $LASTEXITCODE
 }
 
+$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell'
+$policyExisted = Test-Path $policy
+if ($policyExisted -and @((Get-Item $policy).Property | Where-Object { $_ -in 'EnableScripts', 'ExecutionPolicy' }).Count) { throw 'This host already has a PowerShell execution policy.' }
+
 $ready = Join-Path ([IO.Path]::GetTempPath()) "winfimlog-reader-$([Guid]::NewGuid().ToString('N')).txt"
 # Windows loads the texts of a provider as an image resource (0x20) and data file (0x2).
 $script = @"
@@ -32,7 +37,18 @@ try {
     Assert (Test-Path $ready) 'another program loaded the event provider'
     Assert (Test-InUse $library) 'Windows does not let the file be overwritten'
 
+    if (-not $policyExisted) { New-Item $policy -Force | Out-Null }
+    New-ItemProperty $policy -Name EnableScripts -Value 1 -PropertyType DWord -Force | Out-Null
+    New-ItemProperty $policy -Name ExecutionPolicy -Value AllSigned -Force | Out-Null
+    # Versions up to 0.2.2 installed scripts.
+    $scripts = 'install-event-channels.ps1', 'uninstall-event-channels.ps1' | ForEach-Object { Join-Path $directory $_ }
+    $scripts | ForEach-Object { Set-Content -LiteralPath $_ -Value 'exit 1' }
+
     Assert ((Invoke-Installer 'install', '--start') -eq 0) 'the upgrade succeeds'
+    # Windows needs a moment to close the previous event channel.
+    foreach ($repeat in 1..3) { Assert ((Invoke-Installer 'install', '--start') -eq 0) 'another installation right after succeeds' }
+    Assert (-not ($scripts | Where-Object { Test-Path -LiteralPath $_ })) 'the upgrade removes the scripts of older versions'
+    Assert ((& wevtutil.exe ep) -contains 'DeltaZulu-WinFIMLog-Monitor') 'the event provider is registered'
     (Get-Service WinFIMLog).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
     Assert ((Get-Service WinFIMLog).Status -eq 'Running') 'the service runs after the upgrade'
     Assert (-not (Test-InUse $library)) 'the event provider was replaced'
@@ -41,6 +57,8 @@ try {
     $Executable = Join-Path $directory (Split-Path $Executable -Leaf)
     Assert ((Invoke-Installer 'uninstall', '--remove-files') -eq 0) 'the uninstall succeeds'
     Assert (-not (Get-Service WinFIMLog -ErrorAction SilentlyContinue)) 'the service is removed'
+    Assert ((& wevtutil.exe ep) -notcontains 'DeltaZulu-WinFIMLog-Monitor') 'the event provider is removed'
+    Assert (-not [Diagnostics.EventLog]::SourceExists('WinFIMLog')) 'the event source is removed'
     $left = @(Get-ChildItem $directory -File -Recurse | ForEach-Object Name)
     Write-Host "Left until the restart: $($left -join ', ')"
     Assert ($left -like 'WinFIMLog.EventProvider.dll.*.old' -and -not ($left -notlike '*.old')) 'only files in use remain, under another name'
@@ -52,6 +70,8 @@ try {
     }
 }
 finally {
+    if ($policyExisted) { Remove-ItemProperty $policy -Name EnableScripts, ExecutionPolicy -ErrorAction SilentlyContinue }
+    else { Remove-Item $policy -Recurse -Force -ErrorAction SilentlyContinue }
     $reader | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
     Remove-Item $ready -Force -ErrorAction SilentlyContinue
 }

@@ -82,6 +82,7 @@ namespace WinFIMLog.Jobs
                         _logger.LogError(exception, "Could not enrich filesystem notification for {Path}", raw.FullPath);
                     }
                 }
+                _attribution.CompleteBatch();
                 for (var index = 0; index < pending.Count; index++) _capture.Complete(succeeded);
             }
         }
@@ -103,7 +104,7 @@ namespace WinFIMLog.Jobs
 
             // Correlation, hashing, ACL access and database reads all happen here, never
             // on the native watcher callback thread.
-            if (_attribution.TryGet(raw.FullPath, out var attribution))
+            if (_attribution.TryFind(raw, out var attribution, out var confidence, out var doubt))
             {
                 change.ProcessID = attribution.ProcessID;
                 change.ProcessName = attribution.ProcessName;
@@ -112,10 +113,9 @@ namespace WinFIMLog.Jobs
                 change.UserSID = attribution.UserSID;
                 change.AttributionStatus = attribution.Status;
                 change.AttributionMethod = ProcessTracker.Method;
-                change.AttributionConfidence = attribution.Status != AttributionStatus.Attributed ? "None"
-                    : attribution.IsChange ? "High" : "Low";
+                change.AttributionConfidence = confidence;
                 change.AttributionSourceTimestamp = attribution.SourceTimestamp;
-                change.AttributionMissingReason = attribution.MissingReason;
+                change.AttributionMissingReason = doubt;
             }
 
             if (change.AttributionStatus == AttributionStatus.Unattributed)

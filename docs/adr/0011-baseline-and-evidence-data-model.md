@@ -54,15 +54,15 @@ semantics.
 
 Cursorless filesystem capture scans the scope twice and then observes only the
 items that differed again, up to three times. An item that still changes is
-stored as it was last seen and listed in a service message. It stays in the
-comparison, so constant changes cannot hide it. The capture shows that each item
-was stable or names it as changing. It does not show that the whole scope stood
-still, which a running host never does.
+stored as it was last seen and stays in the comparison, so constant changes
+cannot hide it. A service message gives the number of these items and the first
+20 paths. The capture does not show that the whole scope stood still, which a
+running host never does.
 
 ## Migration
 
 Legacy `fileSystemChanges` and `registryChanges` remain historical observations.
-They are not silently promoted to a complete baseline. The first stable scan
+They are not silently promoted to a complete baseline. The first complete scan
 builds the new baseline collections; the old discovery flag remains only so an
 older binary can be rolled back safely.
 

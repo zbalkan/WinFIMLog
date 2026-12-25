@@ -56,7 +56,8 @@ namespace WinFIMLog.Snapshots
                 }
             }
 
-            return new SnapshotObservation([.. latest.Values], [.. differing.Values]);
+            return new SnapshotObservation([.. latest.Values],
+                [.. differing.Where(x => latest.ContainsKey(x.Key)).Select(x => x.Value)]);
         }
 
         // Overlapping monitored folders list the same item more than once.

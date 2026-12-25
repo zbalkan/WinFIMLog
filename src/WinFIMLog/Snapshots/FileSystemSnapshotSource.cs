@@ -41,8 +41,9 @@ namespace WinFIMLog.Snapshots
         /// <summary>Captures one item without its children, or null if it is gone or excluded.</summary>
         internal BaselineMember? CaptureItem(string path, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var output = new List<BaselineMember>(1);
-            CaptureNode(path, output, new Stack<string>(), cancellationToken);
+            CaptureNode(path, output, pending: null, cancellationToken);
             return output.FirstOrDefault();
         }
 
@@ -104,7 +105,7 @@ namespace WinFIMLog.Snapshots
             }
         }
 
-        private void CaptureNode(string path, List<BaselineMember> output, Stack<string> pending,
+        private void CaptureNode(string path, List<BaselineMember> output, Stack<string>? pending,
             CancellationToken cancellationToken)
         {
             // Excluded directories prune their entire subtree; capture and notification
@@ -154,7 +155,9 @@ namespace WinFIMLog.Snapshots
                 foreach (var child in enumerateChildren(path))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    pending.Push(child);
+                    // A folder that cannot be listed is evidence, so it is also listed when only the
+                    // folder itself is captured.
+                    pending?.Push(child);
                 }
             }
             catch (UnauthorizedAccessException) { member.AclState = EvidenceAvailability.AccessDenied; }

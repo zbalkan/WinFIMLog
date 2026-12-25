@@ -45,6 +45,17 @@ public sealed class CursorlessSnapshotConvergenceTests
     }
 
     [TestMethod]
+    public void An_item_deleted_at_the_last_check_is_not_listed()
+    {
+        var checks = 0;
+        var result = Capture([Member("a", "1")], [Member("a", "2")],
+            path => ++checks == 3 ? null : Member(path, $"new {checks}"));
+
+        Assert.IsEmpty(result.Members);
+        Assert.IsEmpty(result.StillChanging);
+    }
+
+    [TestMethod]
     public void Overlapping_folders_give_one_member_per_item()
     {
         var result = Capture([Member("a", "1"), Member("A", "1")], [Member("a", "1"), Member("A", "1")],

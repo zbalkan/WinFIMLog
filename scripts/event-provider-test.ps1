@@ -201,6 +201,39 @@ try {
     Assert ($written.UserSid -eq $me.User.Value -and $written.User -eq $me.Name) 'a file change names the user'
     Assert ($child.ProcessName -eq 'cmd') 'a file change by a program that has ended names the program'
 
+    # Different programs can change, rename and delete the same file within seconds. Each finding must
+    # name its own program. The changes of the last file are too quick to be handled one by one.
+    $shared = Join-Path $env:SystemRoot "System32\winfimlog-shared-$([Guid]::NewGuid().ToString('N'))"
+    $sharedAt = Get-Date
+    $ids = @{}
+    function Invoke-Cmd([string]$Step, [string]$Command) {
+        $process = Start-Process cmd.exe -ArgumentList '/c', $Command -PassThru -Wait -WindowStyle Hidden
+        $ids[$Step] = $process.Id
+    }
+    foreach ($pause in 3, 0) {
+        $path = "$shared-$pause"
+        [IO.File]::WriteAllText("$path.txt", 'x'); $ids["7776 $path.txt"] = $PID
+        Start-Sleep $pause
+        Invoke-Cmd "7777 $path-new.txt" "ren `"$path.txt`" `"$(Split-Path "$path-new.txt" -Leaf)`""
+        Start-Sleep $pause
+        Invoke-Cmd "7778 $path-new.txt" "del `"$path-new.txt`""
+    }
+    # Windows itself writes a copied file to the disk.
+    Invoke-Cmd "7776 $shared-big.txt" "copy `"$env:SystemRoot\explorer.exe`" `"$shared-big.txt`""
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    do {
+        Start-Sleep -Seconds 2
+        $events = @(Get-WinFIMLogEvent -StartTime $sharedAt -Id 7776, 7777, 7778 | Where-Object { $ids.ContainsKey("$($_.Id) $($_.Fields.TargetFilename)") } | Sort-Object RecordId)
+        $missing = @($ids.Keys | Where-Object { $_ -notin ($events | ForEach-Object { "$($_.Id) $($_.Fields.TargetFilename)" }) })
+    } while ($missing -and (Get-Date) -lt $deadline)
+    foreach ($event in $events) {
+        $fields = $event.Fields
+        Write-Host "$($event.Id) $(Split-Path $fields.TargetFilename -Leaf): $($fields.ProcessName) $($fields.ProcessId), expected $($ids["$($event.Id) $($fields.TargetFilename)"]), $($fields.AttributionConfidence) $($fields.AttributionMissingReason)"
+    }
+    $wrong = @($events | Where-Object { $_.Fields.ProcessId -ne $ids["$($_.Id) $($_.Fields.TargetFilename)"] -or $_.Fields.AttributionConfidence -ne 'High' })
+    Remove-Item "$shared*" -Force -ErrorAction SilentlyContinue
+    Assert (-not $missing -and -not $wrong) 'each change of a shared file names the program that made it'
+
     # A program can end before anyone can ask Windows about its user, so the user must come from the
     # event of its start. The task runs as another account, which shows that the user is not assumed.
     $ended = "winfimlog-ended-$([Guid]::NewGuid().ToString('N'))"

@@ -38,15 +38,17 @@ try {
     Assert (-not (Test-InUse $library)) 'the event provider was replaced'
 
     # The installed program also removes its own file, which is in use too.
-    $Executable = Join-Path $directory 'WinFIMLog.exe'
+    $Executable = Join-Path $directory (Split-Path $Executable -Leaf)
     Assert ((Invoke-Installer 'uninstall', '--remove-files') -eq 0) 'the uninstall succeeds'
     Assert (-not (Get-Service WinFIMLog -ErrorAction SilentlyContinue)) 'the service is removed'
     $left = @(Get-ChildItem $directory -File -Recurse | ForEach-Object Name)
     Write-Host "Left until the restart: $($left -join ', ')"
     Assert ($left -like 'WinFIMLog.EventProvider.dll.*.old' -and -not ($left -notlike '*.old')) 'only files in use remain, under another name'
     $pending = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager').PendingFileRenameOperations
+    Write-Host "Registered for the restart: $($pending -join ' | ')"
     foreach ($path in @($left | ForEach-Object { Join-Path $directory $_ }) + $directory) {
-        Assert ($pending -contains "\??\$path") "Windows deletes '$path' at the restart"
+        # Newer versions of Windows can put a marker before the path.
+        Assert ([bool]($pending | Where-Object { $_.EndsWith("\??\$path", 'OrdinalIgnoreCase') })) "Windows deletes '$path' at the restart"
     }
 }
 finally {

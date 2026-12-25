@@ -22,7 +22,9 @@ namespace WinFIMLog.Health
                 ["CurrentTimeZone"] = change.CurrentZone.Name,
                 ["PreviousUtcOffsetMinutes"] = change.PreviousZone.UtcOffsetMinutes,
                 ["CurrentUtcOffsetMinutes"] = change.CurrentZone.UtcOffsetMinutes
-            });
+            },
+                // Every start finds the same newest event. The outbox takes a record ID only once.
+                recordId: change.Reason == ClockChange.BehindRecords ? $"clock-behind-{change.PreviousTime.UtcTicks}" : null);
 
         public void ConfigurationChanged(string previousScopeHash, string newScopeHash) =>
             Write(HealthEventId.ConfigurationChanged, "ConfigurationChanged", new Dictionary<string, object?>
@@ -86,9 +88,10 @@ namespace WinFIMLog.Health
         // The database would cut a time to milliseconds, so the outbox gets the final text.
         private static string? Text(DateTimeOffset? time) => time is null ? null : EventFieldFormatter.FormatValue(time);
 
-        private void Write(HealthEventId id, string type, IReadOnlyDictionary<string, object?> fields, bool error = false)
+        private void Write(HealthEventId id, string type, IReadOnlyDictionary<string, object?> fields, bool error = false,
+            string? recordId = null)
         {
-            var record = EventContract.Create((ushort)id, type, Guid.NewGuid().ToString("N"), settings.ScopeHash, fields);
+            var record = EventContract.Create((ushort)id, type, recordId ?? Guid.NewGuid().ToString("N"), settings.ScopeHash, fields);
             try { eventSink.Write(record, error); }
             catch (Exception exception)
             {

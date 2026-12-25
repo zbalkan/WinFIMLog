@@ -56,6 +56,7 @@ namespace WinFIMLog.Data
             ReconciliationResults.EnsureIndex(x => x.DeliveredAt);
             EventOutbox = _database.GetCollection<EventOutboxRecord>("eventOutbox");
             EventOutbox.EnsureIndex(x => x.DeliveredAt);
+            EventOutbox.EnsureIndex(x => x.CreatedAt);
             EventOutbox.EnsureIndex(x => x.NextAttemptAt);
         }
 

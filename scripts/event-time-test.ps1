@@ -66,9 +66,17 @@ function Assert-ClockEvent([string]$Step, [string]$Reason, [long]$From, [double]
         $found = @(Get-WinEvent -LogName $WinFIMLogChannel -FilterXPath "*[System[EventRecordID>$From and EventID=7799]]" -ErrorAction SilentlyContinue |
             ForEach-Object { Get-WinFIMLogFields $_ })
     } while (-not $found -and $waited.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+    # Another event for the same change would follow within a second.
+    Start-Sleep -Seconds 3
+    $found = @(Get-WinEvent -LogName $WinFIMLogChannel -FilterXPath "*[System[EventRecordID>$From and EventID=7799]]" -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-WinFIMLogFields $_ })
     foreach ($fields in $found) { Write-Host "$Step, clock event: $(($fields.Keys | Where-Object { $_ -notin 'RecordId', 'ScopeHash' } | Sort-Object | ForEach-Object { "$_=$($fields[$_])" }) -join '; ')" }
     $good = $found.Count -eq 1 -and $found[0].Reason -eq $Reason
-    if ($good -and $Reason -eq 'TimeZoneChanged') { $good = $found[0].CurrentTimeZone -eq (tzutil.exe /g) -and $found[0].CurrentUtcOffsetMinutes -eq [DateTimeOffset]::Now.Offset.TotalMinutes }
+    if ($good) {
+        $difference = [DateTimeOffset]::Parse($found[0].CurrentTime, [cultureinfo]::InvariantCulture) - [DateTimeOffset]::Parse($found[0].PreviousTime, [cultureinfo]::InvariantCulture)
+        $good = [Math]::Abs($difference.TotalMilliseconds - $found[0].DifferenceMs) -le 1
+    }
+    if ($good -and $Reason -eq 'TimeZoneChanged') { $good = $found[0].PreviousTimeZone -eq $zone -and [Math]::Abs($found[0].DifferenceMs) -lt 1000 -and $found[0].CurrentTimeZone -eq (tzutil.exe /g) -and $found[0].CurrentUtcOffsetMinutes -eq [DateTimeOffset]::Now.Offset.TotalMinutes }
     # The newest recorded event is up to some minutes old.
     elseif ($good) { $good = [Math]::Abs($found[0].DifferenceMs / 60000 - $Minutes) -lt $(if ($Reason -eq 'ClockSet') { 0.5 } else { 5 }) }
     if (-not $good) { $script:failures += "${Step}: $($found.Count) clock events, expected one with $Reason" }
@@ -116,6 +124,8 @@ try {
     Move-Clock ([TimeSpan]::FromMinutes(-60))
     Start-Service WinFIMLog
     Assert-ClockEvent 'clock set back during a stop' 'ClockBehindRecordedEvents' $position -110
+    Restart-Service WinFIMLog
+    Assert-ClockEvent 'another start' 'ClockBehindRecordedEvents' $position -110
     Assert-FindingTime 'clock set back during a stop'
 }
 finally {

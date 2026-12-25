@@ -236,7 +236,7 @@
         <string id="Event.7795" value="Baseline difference in %5 (%6): %7 (previous path: %8, current path: %9)" />
         <string id="Event.7797" value="Security audit event %4: %8 (user: %7)" />
         <string id="Event.7798" value="TPM baseline integrity is unavailable: %5 (scope: %4, fallback algorithm: %6)" />
-        <string id="Event.7799" value="Clock or time zone changed (%4): from %5 to %6, time zone from %8 to %9" />
+        <string id="Event.7799" value="Clock or time zone changed (%4): from %5 to %6 (%7 ms), time zone from %8 (%10 minutes) to %9 (%11 minutes)" />
       </stringTable>
     </resources>
   </localization>

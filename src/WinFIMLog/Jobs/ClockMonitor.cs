@@ -13,17 +13,22 @@ namespace WinFIMLog.Jobs
     internal sealed class ClockMonitor(IHealthReporter health, EventOutboxRepository outbox, ILogger<ClockMonitor> logger) : BackgroundService
     {
         private static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
+        private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            try
+            while (!stoppingToken.IsCancellationRequested)
             {
-                await WatchAsync(stoppingToken);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                // Monitoring must go on without this. An exception that leaves here stops the service.
-                logger.LogError(exception, "Clock changes are not reported until the service is restarted");
+                try
+                {
+                    await WatchAsync(stoppingToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    // An exception that leaves here stops the service.
+                    logger.LogError(exception, "The clock could not be watched. Clock changes in the next minute can be missed");
+                    await Task.Delay(RetryDelay, stoppingToken);
+                }
             }
         }
 

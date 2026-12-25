@@ -41,7 +41,7 @@ will not change name, position or meaning.
 | 7796 | — | Retired aggregation summary; not reused |
 | 7797 | Information | Optional native Security-audit attribution evidence |
 | 7798 | Error | TPM baseline integrity unavailable |
-| 7799 | Warning | Clock set or time zone changed |
+| 7799 | Warning | Clock set, clock behind the recorded events at the start, or time zone changed |
 
 ### Fields
 

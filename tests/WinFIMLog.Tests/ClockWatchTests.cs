@@ -45,16 +45,21 @@ public sealed class ClockWatchTests
         var change = watch.Observe(After(60), Summer).Single();
 
         Assert.AreEqual("TimeZoneChanged", change.Reason);
-        Assert.AreEqual(change.PreviousTime, change.CurrentTime);
+        Assert.AreEqual(Start.Utc.AddSeconds(60), change.PreviousTime);
+        Assert.AreEqual(Start.Utc.AddSeconds(60), change.CurrentTime);
         Assert.AreEqual(120, change.PreviousZone.UtcOffsetMinutes);
         Assert.AreEqual(180, change.CurrentZone.UtcOffsetMinutes);
     }
 
     [TestMethod]
-    [DataRow(3600, true)]
-    [DataRow(-3600, false)]
-    public void A_clock_behind_the_newest_record_was_set_back_during_the_stop(int recordedAhead, bool expected) =>
-        Assert.AreEqual(expected, ClockWatch.BehindRecords(Start, Start.Utc.AddSeconds(recordedAhead), Winter) is not null);
+    public void A_clock_behind_the_newest_record_was_set_back_during_the_stop()
+    {
+        var newest = Start.Utc.AddHours(1);
+
+        Assert.AreEqual(new ClockChange("ClockBehindRecordedEvents", newest, Start.Utc, Winter, Winter),
+            ClockWatch.BehindRecords(Start, newest, Winter));
+        Assert.IsNull(ClockWatch.BehindRecords(Start, Start.Utc.AddHours(-1), Winter));
+    }
 
     [TestMethod]
     public void Without_a_record_nothing_is_known() => Assert.IsNull(ClockWatch.BehindRecords(Start, null, Winter));

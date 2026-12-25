@@ -171,6 +171,19 @@
             <data name="Reason" inType="win:UnicodeString" />
             <data name="FallbackAlgorithm" inType="win:UnicodeString" />
           </template>
+          <template tid="ClockChanged">
+            <data name="OccurredAt" inType="win:UnicodeString" />
+            <data name="RecordId" inType="win:UnicodeString" />
+            <data name="ScopeHash" inType="win:UnicodeString" />
+            <data name="Reason" inType="win:UnicodeString" />
+            <data name="PreviousTime" inType="win:UnicodeString" />
+            <data name="CurrentTime" inType="win:UnicodeString" />
+            <data name="DifferenceMs" inType="win:UnicodeString" />
+            <data name="PreviousTimeZone" inType="win:UnicodeString" />
+            <data name="CurrentTimeZone" inType="win:UnicodeString" />
+            <data name="PreviousUtcOffsetMinutes" inType="win:UnicodeString" />
+            <data name="CurrentUtcOffsetMinutes" inType="win:UnicodeString" />
+          </template>
           <template tid="ServiceMessage">
             <data name="OccurredAt" inType="win:UnicodeString" />
             <data name="RecordId" inType="win:UnicodeString" />
@@ -197,6 +210,7 @@
           <event value="7795" version="2" symbol="BaselineFindingEvent" channel="Operational" level="win:Warning" template="BaselineFinding" message="$(string.Event.7795)" />
           <event value="7797" version="2" symbol="SecurityAuditAttributionEvent" channel="Operational" level="win:Informational" template="SecurityAuditAttribution" message="$(string.Event.7797)" />
           <event value="7798" version="2" symbol="TpmIntegrityUnavailableEvent" channel="Operational" level="win:Error" template="TpmIntegrityUnavailable" message="$(string.Event.7798)" />
+          <event value="7799" version="2" symbol="ClockChangedEvent" channel="Operational" level="win:Warning" template="ClockChanged" message="$(string.Event.7799)" />
         </events>
       </provider>
     </events>
@@ -222,6 +236,7 @@
         <string id="Event.7795" value="Baseline difference in %5 (%6): %7 (previous path: %8, current path: %9)" />
         <string id="Event.7797" value="Security audit event %4: %8 (user: %7)" />
         <string id="Event.7798" value="TPM baseline integrity is unavailable: %5 (scope: %4, fallback algorithm: %6)" />
+        <string id="Event.7799" value="Clock or time zone changed (%4): from %5 to %6 (%7 ms), time zone from %8 (%10 minutes) to %9 (%11 minutes)" />
       </stringTable>
     </resources>
   </localization>

@@ -13,6 +13,10 @@ namespace WinFIMLog.Events
 
         public EventOutboxRepository(ILiteDbContext context) => this.context = context;
 
+        /// <summary>Time of the newest record, including those already delivered.</summary>
+        public DateTimeOffset? Newest => context.EventOutbox.Query()
+            .OrderByDescending(x => x.CreatedAt).FirstOrDefault()?.CreatedAt;
+
         public DateTimeOffset? OldestPending => context.EventOutbox.Query()
             .Where(x => x.DeliveredAt == null).OrderBy(x => x.CreatedAt).FirstOrDefault()?.CreatedAt;
 

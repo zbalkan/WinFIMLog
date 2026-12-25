@@ -4,6 +4,8 @@ namespace WinFIMLog.Health
 {
     public interface IHealthReporter
     {
+        void ClockChanged(ClockChange change) { }
+
         void ConfigurationChanged(string previousScopeHash, string newScopeHash) { }
 
         void CoverageGap(string source, string scope, string reason, long lostCount = 1);

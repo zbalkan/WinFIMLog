@@ -59,6 +59,31 @@ function Wait-Baseline([string]$Step) {
     $script:failures += "${Step}: no baseline within $(60 + $TimeoutSeconds) seconds"
 }
 
+function Assert-ClockEvent([string]$Step, [string]$Reason, [long]$From, [double]$Minutes) {
+    $waited = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        Start-Sleep -Seconds 1
+        $found = @(Get-WinEvent -LogName $WinFIMLogChannel -FilterXPath "*[System[EventRecordID>$From and EventID=7799]]" -ErrorAction SilentlyContinue |
+            ForEach-Object { Get-WinFIMLogFields $_ })
+    } while (-not $found -and $waited.Elapsed.TotalSeconds -lt $TimeoutSeconds)
+    # Another event for the same change would follow within a second.
+    Start-Sleep -Seconds 3
+    $found = @(Get-WinEvent -LogName $WinFIMLogChannel -FilterXPath "*[System[EventRecordID>$From and EventID=7799]]" -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-WinFIMLogFields $_ })
+    foreach ($fields in $found) { Write-Host "$Step, clock event: $(($fields.Keys | Where-Object { $_ -notin 'RecordId', 'ScopeHash' } | Sort-Object | ForEach-Object { "$_=$($fields[$_])" }) -join '; ')" }
+    $good = $found.Count -eq 1 -and $found[0].Reason -eq $Reason
+    if ($good) {
+        $difference = [DateTimeOffset]::Parse($found[0].CurrentTime, [cultureinfo]::InvariantCulture) - [DateTimeOffset]::Parse($found[0].PreviousTime, [cultureinfo]::InvariantCulture)
+        $good = [Math]::Abs($difference.TotalMilliseconds - $found[0].DifferenceMs) -le 1
+    }
+    if ($good -and $Reason -eq 'TimeZoneChanged') { $good = $found[0].PreviousTimeZone -eq $zone -and [Math]::Abs($found[0].DifferenceMs) -lt 1000 -and $found[0].CurrentTimeZone -eq (tzutil.exe /g) -and $found[0].CurrentUtcOffsetMinutes -eq [DateTimeOffset]::Now.Offset.TotalMinutes }
+    # The newest recorded event is up to some minutes old.
+    elseif ($good) { $good = [Math]::Abs($found[0].DifferenceMs / 60000 - $Minutes) -lt $(if ($Reason -eq 'ClockSet') { 0.5 } else { 5 }) }
+    if (-not $good) { $script:failures += "${Step}: $($found.Count) clock events, expected one with $Reason" }
+}
+
+function Get-Position { (Get-WinEvent -LogName $WinFIMLogChannel -MaxEvents 1).RecordId }
+
 function Move-Clock([TimeSpan]$By) { [void](Set-Date -Date ([DateTime]::Now + $By)) }
 
 $failures = @()
@@ -73,8 +98,10 @@ $timeServices = @(Get-Service W32Time, vmictimesync -ErrorAction SilentlyContinu
 try {
     $timeServices | Stop-Service -Force -ErrorAction SilentlyContinue
     Assert-FindingTime 'normal'
+    $position = Get-Position
     tzutil.exe /s 'Tonga Standard Time'
     [TimeZoneInfo]::ClearCachedData()
+    Assert-ClockEvent 'another time zone' 'TimeZoneChanged' $position
     Assert-FindingTime 'another time zone'
     # The service reads the time zone when it starts.
     if (-not (Test-Path $preferences)) { New-Item $preferences | Out-Null }
@@ -82,11 +109,24 @@ try {
     Restart-Service WinFIMLog
     Start-Sleep -Seconds 15
     Assert-FindingTime 'restart in another time zone'
+    $position = Get-Position
     Move-Clock ([TimeSpan]::FromMinutes(20))
+    Assert-ClockEvent 'clock set forward' 'ClockSet' $position 20
     Assert-FindingTime 'clock set forward'
+    $position = Get-Position
     Move-Clock ([TimeSpan]::FromMinutes(-50))
+    Assert-ClockEvent 'clock set back' 'ClockSet' $position -50
     Wait-Baseline 'clock set back'
     Assert-FindingTime 'clock set back'
+    # The newest event is from before the clock was set back, and thus 50 minutes further ahead.
+    Stop-Service WinFIMLog
+    $position = Get-Position
+    Move-Clock ([TimeSpan]::FromMinutes(-60))
+    Start-Service WinFIMLog
+    Assert-ClockEvent 'clock set back during a stop' 'ClockBehindRecordedEvents' $position -110
+    Restart-Service WinFIMLog
+    Assert-ClockEvent 'another start' 'ClockBehindRecordedEvents' $position -110
+    Assert-FindingTime 'clock set back during a stop'
 }
 finally {
     if ($null -ne $interval) { Set-ItemProperty $preferences RegistrySnapshotInterval $interval -Type DWord }

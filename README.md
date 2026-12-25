@@ -221,6 +221,7 @@ Event logs IDs are taken from [WINFIM.NET](https://github.com/redblueteam/WinFIM
 | 7795 | Difference found by a baseline comparison |
 | 7797 | Security audit attribution (optional) |
 | 7798 | TPM baseline integrity unavailable |
+| 7799 | System clock set, or time zone changed |
 
 ## Installation
 

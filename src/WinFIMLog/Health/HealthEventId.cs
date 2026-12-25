@@ -7,6 +7,7 @@ namespace WinFIMLog.Health
         SourceRecovered = 7792,
         SinkFailure = 7793,
         ConfigurationChanged = 7794,
-        TpmIntegrityUnavailable = 7798
+        TpmIntegrityUnavailable = 7798,
+        ClockChanged = 7799
     }
 }

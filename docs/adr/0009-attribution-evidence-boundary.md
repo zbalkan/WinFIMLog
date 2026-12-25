@@ -25,7 +25,7 @@ The existing kernel session enables process start/stop, process rundown, FileIO,
 
 Registry monitoring follows the processes in its own kernel session in the same way. A registry event names its process itself, so the confidence of an attributed event is `High`. After lost kernel events, WinFIMLog may have missed that a known process ended and that its PID was reused. Such an attribution has the confidence `Low` and the reason `KernelEventsLost`, until the process with that PID is seen starting.
 
-The source timestamp is the ETW timestamp. The join between a file notification and a kernel event uses the path, the kind of change and the time, which may differ by up to ten seconds. A change that has been reported does not explain a later one. Confidence is `High` only when exactly one process, not counting `System`, did what the finding says, and `None` for missing evidence. `Low` names the most likely process, and `AttributionMissingReason` says why it is not certain:
+The source timestamp is the time that the kernel recorded, in UTC. The join between a file notification and a kernel event uses the path, the kind of change and the time, which may differ by up to ten seconds. A change that has been reported does not explain a later one. Confidence is `High` only when exactly one process, not counting `System`, did what the finding says, and `None` for missing evidence. `Low` names the most likely process, and `AttributionMissingReason` says why it is not certain:
 
 | Reason | Meaning |
 |---|---|

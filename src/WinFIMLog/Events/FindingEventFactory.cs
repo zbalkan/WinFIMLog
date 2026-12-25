@@ -34,14 +34,15 @@ namespace WinFIMLog.Events
                     ["AttributionStatus"] = change.AttributionStatus.ToString(),
                     ["AttributionMethod"] = change.AttributionMethod,
                     ["AttributionConfidence"] = change.AttributionConfidence,
-                    ["AttributionSourceTimestamp"] = change.AttributionSourceTimestamp,
+                    ["AttributionSourceTimestamp"] = Text(change.AttributionSourceTimestamp),
                     ["AttributionMissingReason"] = change.AttributionMissingReason,
                     ["ProcessId"] = change.ProcessID,
                     ["ProcessName"] = change.ProcessName,
                     ["Image"] = change.Image,
                     ["UserSid"] = change.UserSID,
-                    ["User"] = change.Username
-                });
+                    ["User"] = change.Username,
+                    ["OccurredAtSource"] = change.DateTimeSource
+                }, change.DateTime);
         }
 
         internal static EventContract Registry(RegistryChange change)
@@ -74,14 +75,15 @@ namespace WinFIMLog.Events
                     ["AttributionStatus"] = change.AttributionStatus.ToString(),
                     ["AttributionMethod"] = change.AttributionMethod,
                     ["AttributionConfidence"] = change.AttributionConfidence,
-                    ["AttributionSourceTimestamp"] = change.AttributionSourceTimestamp,
+                    ["AttributionSourceTimestamp"] = Text(change.AttributionSourceTimestamp),
                     ["AttributionMissingReason"] = change.AttributionMissingReason,
                     ["ProcessId"] = change.ProcessID,
                     ["ProcessName"] = change.ProcessName,
                     ["Image"] = change.Image,
                     ["UserSid"] = change.UserSID,
-                    ["User"] = change.Username
-                });
+                    ["User"] = change.Username,
+                    ["OccurredAtSource"] = change.DateTimeSource
+                }, change.DateTime);
         }
 
         internal static EventContract Baseline(BaselineMetadata baseline, ReconciliationResult result)
@@ -96,9 +98,13 @@ namespace WinFIMLog.Events
                     ["Identity"] = result.Identity,
                     ["PreviousPath"] = isRegistry && result.OldPath is not null ? AbbreviateRoot(result.OldPath) : result.OldPath,
                     ["CurrentPath"] = isRegistry && result.NewPath is not null ? AbbreviateRoot(result.NewPath) : result.NewPath,
-                    ["DetectedAt"] = result.DetectedAt
-                });
+                    ["DetectedAt"] = Text(result.DetectedAt),
+                    ["OccurredAtSource"] = EventTime.Detection
+                }, result.DetectedAt);
         }
+
+        // The database would cut a time to milliseconds, so the outbox gets the final text.
+        private static string? Text(DateTimeOffset? time) => time is null ? null : EventFieldFormatter.FormatValue(time);
 
         // Sysmon and the rules written for it use the short root key names.
         private static string AbbreviateRoot(string key)

@@ -85,6 +85,7 @@ namespace WinFIMLog.Events
                         EventId = item.Record.EventId,
                         RecordType = item.Record.RecordType,
                         OccurredAt = item.Record.OccurredAt,
+                        OccurredAtUtcTicks = item.Record.OccurredAt.UtcTicks,
                         ScopeHash = item.Record.ScopeHash,
                         Fields = new Dictionary<string, object?>(item.Record.Fields),
                         Error = item.Error,

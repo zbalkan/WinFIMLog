@@ -107,7 +107,7 @@ try {
     $log = Join-Path $env:SystemRoot 'System32\winevt\Logs\DeltaZulu-WinFIMLog-Monitor%4Operational.evtx'
     $kept = Get-WinEvent -Path $log -FilterXPath '*[System[EventID=7787]]' -MaxEvents 1
     $names = (Get-WinFIMLogFields $kept).Keys | Sort-Object
-    Assert ($names.Count -eq 22 -and -not (Compare-Object $names $fieldNames)) 'the events keep their named fields without an installation'
+    Assert ($names.Count -eq 23 -and -not (Compare-Object $names $fieldNames)) 'the events keep their named fields without an installation'
     Assert ((Invoke-Installer 'install', '--start') -eq 0) 'the new installation succeeds'
     (Get-Service WinFIMLog).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
     Assert ((Get-Service WinFIMLog).Status -eq 'Running') 'the service runs after the new installation'

@@ -13,7 +13,7 @@ namespace WinFIMLog.FIM
         AttributionStatus AttributionStatus { get; set; }
         ChangeCategory ChangeCategory { get; set; }
         ConfigChangeType ConfigChangeType { get; set; }
-        DateTime DateTime { get; set; }
+        DateTimeOffset DateTime { get; set; }
         string Entity { get; set; }
         string Id { get; set; }
         int? ProcessID { get; set; }

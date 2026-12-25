@@ -99,6 +99,7 @@ namespace WinFIMLog.Jobs
                 return;
             }
 
+            change.DateTime = raw.CapturedAt;
             change.OldPath = raw.OldPath;
             change.NewPath = raw.NewPath;
 

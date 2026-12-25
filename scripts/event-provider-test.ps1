@@ -54,7 +54,7 @@ try {
     $fields = Get-WinFIMLogFields $plain
     Write-Host ($plain.ToXml())
     Write-Host "MESSAGE: $($plain.Message)"
-    Assert ($fields.Count -eq 22) 'event has all 22 named fields'
+    Assert ($fields.Count -eq 23) 'event has all 23 named fields'
     Assert ($fields.TargetObject -match '^HKU\\.+\\Run\\' -and $fields.TargetObject.EndsWith("\$($names[0])") -and $fields.Details.StartsWith('"C:\up.exe" --silent')) 'key and data are stored as written'
     Assert ($fields.EvidenceMissingReason -eq '' -and $fields.RecordId -ne '') 'a missing value is empty'
     Assert ($fields.Image -eq (Get-Process -Id $PID).Path) 'Image is the full path of this process'

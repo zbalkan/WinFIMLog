@@ -39,6 +39,8 @@ namespace WinFIMLog.Jobs
 
         private readonly IHealthReporter _health;
         private readonly RegistryKcbCache _keyCache = new();
+        private readonly KernelEventClock _clock = new();
+
         // Each session lists the running processes again.
         private volatile ProcessTracker _processes = new();
         private readonly ILogger _logger;
@@ -383,7 +385,7 @@ namespace WinFIMLog.Jobs
                 if (IsMonitoredEvent(configuration, keyName, ev.ProcessID))
                 {
                     Debug.WriteLine($"Processing event: {ev.EventName} for {keyName}");
-                    var change = new RegistryChange(ev, keyName, written, _processes)
+                    var change = new RegistryChange(ev, keyName, written, _processes, _clock.GetTime(ev))
                     {
                         ScopeHash = configuration.ScopeHash
                     };

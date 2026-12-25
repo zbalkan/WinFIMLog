@@ -38,8 +38,8 @@ public sealed class FileChangeHistoryTests
     [TestMethod]
     public void A_reused_process_id_is_another_program()
     {
-        history.Record(Path, FileActions.Change, Author(First) with { ProcessStartedAt = Now }, Now);
-        history.Record(Path, FileActions.Change, Author(First) with { ProcessStartedAt = Now.AddSeconds(1) }, Now);
+        history.Record(Path, FileActions.Change, Author(First) with { ProcessStartedAt = TimeSpan.Zero }, Now);
+        history.Record(Path, FileActions.Change, Author(First) with { ProcessStartedAt = TimeSpan.FromSeconds(1) }, Now);
 
         AssertFound(First, "Low", "SeveralProcesses: p100 (100), p100 (100)");
     }

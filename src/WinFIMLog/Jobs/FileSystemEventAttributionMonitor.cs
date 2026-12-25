@@ -33,6 +33,7 @@ namespace WinFIMLog.Jobs
         private const string LegacySessionNamePrefix = "WinFIMLog-FileIO-";
         private static readonly TimeSpan FlushInterval = TimeSpan.FromMilliseconds(50);
 
+        private readonly KernelEventClock _clock = new();
         private readonly FileChangeHistory _history = new();
         private readonly ILogger _logger;
         private readonly ProcessTracker _processes = new();
@@ -227,11 +228,10 @@ namespace WinFIMLog.Jobs
                 return;
             }
 
-            var timestamp = new DateTimeOffset(data.TimeStamp);
-            var (status, missingReason, process) = _processes.Resolve(data.ProcessID, timestamp);
+            var (status, missingReason, process) = _processes.Resolve(data);
             _history.Record(path, actions, new Attribution(data.ProcessID,
                 process?.ProcessName ?? (status == AttributionStatus.Unavailable ? data.ProcessName : null) ?? string.Empty,
-                timestamp, process?.Username, process?.UserSid, status, missingReason, process?.Image,
+                _clock.GetTime(data).Utc, process?.Username, process?.UserSid, status, missingReason, process?.Image,
                 process?.StartedAt), now);
         }
 
@@ -281,7 +281,7 @@ namespace WinFIMLog.Jobs
             AttributionStatus Status,
             string? MissingReason,
             string? Image = null,
-            DateTimeOffset? ProcessStartedAt = null)
+            TimeSpan? ProcessStartedAt = null)
         {
             /// <summary>Windows reuses process IDs, so the ID alone does not identify a process.</summary>
             internal bool IsSameProcess(Attribution other) =>

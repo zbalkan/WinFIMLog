@@ -1,9 +1,13 @@
 using System;
+using System.Threading;
+using LiteDB;
 
 namespace WinFIMLog.FIM
 {
     public class Change : IChange
     {
+        private static long created;
+
         private string entity = string.Empty;
 
         /// <summary>ACL evidence, or null when it could not be read, for example after a key was deleted.</summary>
@@ -28,6 +32,10 @@ namespace WinFIMLog.FIM
         public ChangeCategory ChangeCategory { get; set; }
 
         public ConfigChangeType ConfigChangeType { get; set; }
+
+        /// <summary>Position among the changes of this run. Unlike the time, it is never set back.</summary>
+        [BsonIgnore]
+        public long Order { get; } = Interlocked.Increment(ref created);
 
         /// <summary>When the change happened, in UTC.</summary>
         public DateTimeOffset DateTime { get; set; }

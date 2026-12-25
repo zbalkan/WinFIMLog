@@ -1,6 +1,7 @@
 using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.FIM;
+using WinFIMLog.Utils;
 using WinFIMLog.Jobs;
 
 namespace WinFIMLog.Tests;
@@ -12,7 +13,7 @@ public sealed class FileSystemRenameNormalizationTests
     public void Complete_runtime_pair_remains_a_qualified_rename()
     {
         var notification = FileSystemMonitorJob.NormalizeRename("C:\\", "C:\\old.txt",
-            "C:\\new.txt", DateTimeOffset.UtcNow);
+            "C:\\new.txt", Moment.Now);
 
         Assert.IsNotNull(notification);
         var value = notification.Value;
@@ -25,7 +26,7 @@ public sealed class FileSystemRenameNormalizationTests
     public void Unmatched_old_name_is_a_removal_without_an_invented_destination()
     {
         var notification = FileSystemMonitorJob.NormalizeRename("C:\\", "C:\\old.txt", null,
-            DateTimeOffset.UtcNow);
+            Moment.Now);
 
         Assert.IsNotNull(notification);
         var value = notification.Value;
@@ -38,7 +39,7 @@ public sealed class FileSystemRenameNormalizationTests
     public void Unmatched_new_name_is_an_addition_without_an_invented_source()
     {
         var notification = FileSystemMonitorJob.NormalizeRename("C:\\", null, "C:\\new.txt",
-            DateTimeOffset.UtcNow);
+            Moment.Now);
 
         Assert.IsNotNull(notification);
         var value = notification.Value;
@@ -53,7 +54,7 @@ public sealed class FileSystemRenameNormalizationTests
         var notification = FileSystemMonitorJob.NormalizeRenameForScope("C:\\scope",
             "C:\\scope\\old.txt", "C:\\outside\\new.txt",
             path => path.StartsWith("C:\\scope", StringComparison.OrdinalIgnoreCase),
-            DateTimeOffset.UtcNow);
+            Moment.Now);
 
         Assert.IsNotNull(notification);
         var value = notification.Value;
@@ -68,7 +69,7 @@ public sealed class FileSystemRenameNormalizationTests
         var notification = FileSystemMonitorJob.NormalizeRenameForScope("C:\\scope",
             "C:\\outside\\old.txt", "C:\\scope\\new.txt",
             path => path.StartsWith("C:\\scope", StringComparison.OrdinalIgnoreCase),
-            DateTimeOffset.UtcNow);
+            Moment.Now);
 
         Assert.IsNotNull(notification);
         var value = notification.Value;

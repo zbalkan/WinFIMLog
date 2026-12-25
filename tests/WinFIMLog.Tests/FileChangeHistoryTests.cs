@@ -13,7 +13,7 @@ public sealed class FileChangeHistoryTests
     private const int First = 100;
     private const int Second = 200;
     private const int System = 4;
-    private static readonly DateTimeOffset Now = new(2026, 12, 25, 12, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan Now = TimeSpan.FromHours(1);
     private readonly FileChangeHistory history = new();
 
     [TestMethod]
@@ -134,7 +134,7 @@ public sealed class FileChangeHistoryTests
 
         AssertFound(First, "High", null);
         AssertFound(Second, "High", null, at: 61);
-        Assert.IsFalse(history.TryFind(Path, FileActions.Change, Now.AddSeconds(30), out _, out _, out _));
+        Assert.IsFalse(history.TryFind(Path, FileActions.Change, Now + TimeSpan.FromSeconds(30), out _, out _, out _));
     }
 
     [TestMethod]
@@ -161,7 +161,7 @@ public sealed class FileChangeHistoryTests
     [TestMethod]
     public void An_unknown_process_is_not_reported_as_certain()
     {
-        history.Record(Path, FileActions.Change, new FileAuthor(First, string.Empty, Now, null, null,
+        history.Record(Path, FileActions.Change, new FileAuthor(First, string.Empty, default, null, null,
             AttributionStatus.Unavailable, "ProcessInstanceNotFound"), Now);
 
         AssertFound(First, "None", "ProcessInstanceNotFound");
@@ -179,15 +179,15 @@ public sealed class FileChangeHistoryTests
     private void AssertFound(int process, string expectedConfidence, string? expectedDoubt,
         FileActions wanted = FileActions.Change, int at = 0)
     {
-        Assert.IsTrue(history.TryFind(Path, wanted, Now.AddSeconds(at), out var author, out var confidence, out var doubt));
+        Assert.IsTrue(history.TryFind(Path, wanted, Now + TimeSpan.FromSeconds(at), out var author, out var confidence, out var doubt));
         Assert.AreEqual(process, author.ProcessID);
         Assert.AreEqual(expectedConfidence, confidence);
         Assert.AreEqual(expectedDoubt, doubt);
     }
 
     private void Record(int process, FileActions actions, int at = 0) =>
-        history.Record(Path, actions, Author(process), Now.AddSeconds(at));
+        history.Record(Path, actions, Author(process), Now + TimeSpan.FromSeconds(at));
 
     private static FileAuthor Author(int process) =>
-        new(process, $"p{process}", Now, null, null, AttributionStatus.Attributed, null);
+        new(process, $"p{process}", default, null, null, AttributionStatus.Attributed, null);
 }

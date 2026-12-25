@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.FIM;
+using WinFIMLog.Utils;
 
 namespace WinFIMLog.Tests;
 
@@ -24,7 +25,7 @@ public sealed class FileSystemNotificationWindowTests
     public void Rename_replaces_preceding_old_path_change_and_absorbs_destination_change()
     {
         var rename = new RawFileSystemNotification(@"C:\", @"C:\new.txt", ChangeCategory.Changed,
-            DateTimeOffset.UtcNow, @"C:\old.txt", @"C:\new.txt");
+            Moment.Now, @"C:\old.txt", @"C:\new.txt");
         var records = FileSystemNotificationWindow.Normalize([
             Notification(@"C:\old.txt", ChangeCategory.Changed), rename,
             Notification(@"C:\new.txt", ChangeCategory.Changed)]);
@@ -82,5 +83,5 @@ public sealed class FileSystemNotificationWindowTests
     }
 
     private static RawFileSystemNotification Notification(string path, ChangeCategory category) =>
-        new(@"C:\", path, category, DateTimeOffset.UtcNow);
+        new(@"C:\", path, category, Moment.Now);
 }

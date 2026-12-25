@@ -38,7 +38,8 @@ namespace WinFIMLog.Health
                 ["RegistrySnapshotLastDurationMs"] = snapshots.RegistryLastDuration.TotalMilliseconds,
                 ["EventOutboxPending"] = outbox.PendingCount,
                 ["EventOutboxOldestAgeMs"] = outbox.OldestPending is { } oldest
-                    ? (DateTimeOffset.UtcNow - oldest).TotalMilliseconds : 0,
+                    // This age spans restarts, so only the system clock can tell it.
+                    ? Math.Max(0, (DateTimeOffset.UtcNow - oldest).TotalMilliseconds) : 0,
                 ["DatabaseBytes"] = DatabaseBytes(),
                 ["DatabaseVolumeFreeBytes"] = DatabaseVolumeFreeBytes()
             });

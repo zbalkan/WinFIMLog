@@ -96,7 +96,8 @@ public sealed class LatestStateProjectionTests
             var fileBuffer = new FileSystemChangeBuffer();
             var registryBuffer = new RegistryChangeBuffer();
             await fileBuffer.Add(FileChange("first", "C:\\Evidence.txt", DateTimeOffset.UtcNow.AddSeconds(-1), "one"));
-            await fileBuffer.Add(FileChange("second", "c:\\evidence.txt", DateTimeOffset.UtcNow, "two"));
+            await fileBuffer.Add(FileChange("second", "c:\\evidence.txt", DateTimeOffset.UtcNow.AddHours(-1), "two"));
+            // The clock was set back between the two changes.
             var consumer = Consumer(fileBuffer, registryBuffer, context);
 
             Assert.IsTrue(consumer.ProcessChanges());

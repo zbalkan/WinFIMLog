@@ -10,7 +10,7 @@ namespace WinFIMLog.FIM
 {
     public sealed class FileSystemCaptureQueue
     {
-        private readonly ConcurrentQueue<DateTimeOffset> _ages = new();
+        private readonly ConcurrentQueue<TimeSpan> _ages = new();
         private readonly Channel<RawFileSystemNotification> _channel;
         private readonly IHealthReporter _health;
         private readonly HealthMetrics _metrics;
@@ -65,8 +65,8 @@ namespace WinFIMLog.FIM
         {
             if (_channel.Writer.TryWrite(notification))
             {
-                _ages.Enqueue(notification.CapturedAt);
-                _metrics.Admitted(notification.CapturedAt);
+                _ages.Enqueue(notification.CapturedAt.Counter);
+                _metrics.Admitted(notification.CapturedAt.Counter);
                 return true;
             }
 

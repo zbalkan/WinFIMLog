@@ -34,8 +34,8 @@ listed in [ADR-0010](docs/adr/0010-configuration-contract.md).
 Recurring versioned snapshots are the Tier 0 completeness mechanism. Filesystem
 snapshots include files, directories, reparse-point nodes, ACL evidence and ADS
 names; reparse points are not traversed. Registry snapshots enumerate configured
-keys and typed values. A filesystem scan observes everything twice
-and checks items that differed again, so a busy host does not prevent a baseline. Persistent differences found by comparison
+keys and typed values. A cursorless filesystem scan is committed only after two
+consecutive observations agree. Persistent differences found by comparison
 are emitted as baseline finding event 7795.
 
 Notifications reduce latency but do not prove completeness. Filesystem

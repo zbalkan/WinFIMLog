@@ -36,7 +36,7 @@ function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { thr
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
 $createdRun = $false
-$marker = $byThis = $byChild = $series = $ended = $task = $createdKey = $null
+$marker = $byThis = $byChild = $series = $ended = $task = $createdKey = $created = $null
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -76,9 +76,16 @@ try {
     & reg.exe add "$regPath\outer\inner" /f | Out-Null
     & reg.exe add $regPath /v $createdKey /d last /f | Out-Null
     [void](Wait-RegistryEvent $createdKey)
-    $created = @(Get-WinFIMLogEvent -StartTime $createdAt -Id 7786 | ForEach-Object { $_.Fields.TargetObject } | Where-Object { $_ -like "*$createdKey*" } | Sort-Object)
+    # Events of one batch arrive in any order, so wait for all keys and then for possible extra events.
+    $expected = $regPath, "$regPath\outer", "$regPath\outer\inner"
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    do {
+        Start-Sleep -Seconds 5
+        $complete = -not ($expected | Where-Object { $_ -notin $created })
+        $created = @(Get-WinFIMLogEvent -StartTime $createdAt -Id 7786 | ForEach-Object { $_.Fields.TargetObject } | Where-Object { $_ -like "*$createdKey*" } | Sort-Object)
+    } while (-not $complete -and (Get-Date) -lt $deadline)
     Write-Host "Created keys: $($created -join '; ')"
-    Assert (($created -join '|') -eq (@($regPath, "$regPath\outer", "$regPath\outer\inner") -join '|')) 'each new key is reported once and an existing key is not reported as created'
+    Assert (($created -join '|') -eq ($expected -join '|')) 'each new key is reported once and an existing key is not reported as created'
 
     # A file change must name who made it: a running program completely, and a program that has
     # already ended at least by name.

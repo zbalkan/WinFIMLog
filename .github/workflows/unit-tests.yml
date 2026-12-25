@@ -70,7 +70,8 @@ jobs:
           [xml](Get-Content -Raw ADMX/en-US/FIM.ADML) | Out-Null
 
       - name: Validate Markdown links
-        run: python scripts/check-markdown-links.py
+        shell: pwsh
+        run: ./scripts/check-markdown-links.ps1
 
       - name: Publish supported mode
         run: >-

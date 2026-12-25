@@ -206,6 +206,8 @@ namespace WinFIMLog
 
         private static void Uninstall(string[] args)
         {
+            // The last step can rename the running program, and .NET cannot load the console after that.
+            var output = Console.Out;
             var removeFiles = HasOption(args, "--remove-files");
             var installDirectory = GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory();
             var serviceExists = ServiceExists();
@@ -229,15 +231,15 @@ namespace WinFIMLog
 
             if (EventProviderInstaller.Remove(installDirectory) is { } logFile)
             {
-                Console.WriteLine($"Windows still uses the event log file '{logFile}'. Close Event Viewer and every terminal window that showed WinFIMLog events, then run uninstall again. If the file remains, delete it after a restart.");
+                output.WriteLine($"Windows still uses the event log file '{logFile}'. Close Event Viewer and every terminal window that showed WinFIMLog events, then run uninstall again. If the file remains, delete it after a restart.");
             }
 
             if (removeFiles && Directory.Exists(installDirectory) && !FilesInUse.DeleteDirectory(installDirectory))
             {
-                Console.WriteLine($"Another program still uses files in '{installDirectory}'. Windows deletes them at the next restart.");
+                output.WriteLine($"Another program still uses files in '{installDirectory}'. Windows deletes them at the next restart.");
             }
 
-            Console.WriteLine($"{ServiceName} was removed.");
+            output.WriteLine($"{ServiceName} was removed.");
         }
 
         private static void WriteUsage()

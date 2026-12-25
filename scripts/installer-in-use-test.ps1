@@ -20,7 +20,7 @@ function Invoke-Installer([string[]]$Arguments) {
 
 $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell'
 $policyExisted = Test-Path $policy
-if ($policyExisted -and (Get-ItemProperty $policy).PSObject.Properties['ExecutionPolicy']) { throw 'This host already has a PowerShell execution policy.' }
+if ($policyExisted -and (Get-Item $policy).Property | Where-Object { $_ -in 'EnableScripts', 'ExecutionPolicy' }) { throw 'This host already has a PowerShell execution policy.' }
 
 $ready = Join-Path ([IO.Path]::GetTempPath()) "winfimlog-reader-$([Guid]::NewGuid().ToString('N')).txt"
 # Windows loads the texts of a provider as an image resource (0x20) and data file (0x2).

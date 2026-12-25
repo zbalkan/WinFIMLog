@@ -39,7 +39,8 @@ namespace WinFIMLog.Jobs
 
         private readonly IHealthReporter _health;
         private readonly RegistryKcbCache _keyCache = new();
-        private readonly ProcessTracker _processes = new();
+        // Each session lists the running processes again.
+        private volatile ProcessTracker _processes = new();
         private readonly ILogger _logger;
 
         private readonly IBuffer<RegistryChange> _messageStore;
@@ -144,6 +145,7 @@ namespace WinFIMLog.Jobs
                     session.Source,
                     KernelTraceEventParser.ParserTrackingOptions.None);
 
+                _processes = new ProcessTracker();
                 _processes.Follow(kernel);
                 kernel.RegistryKCBCreate += UpdateCache;
                 kernel.RegistryKCBDelete += DeleteCache;

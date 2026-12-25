@@ -208,7 +208,7 @@ try {
     $endedAt = Get-Date
     foreach ($number in 1..20) { & cmd.exe /c "echo ended> $endedPath-$number.txt" }
     $task = $ended
-    [void](Register-ScheduledTask -TaskName $task -User 'S-1-5-18' -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c echo system> $endedPath-system.txt"))
+    [void](Register-ScheduledTask -TaskName $task -User 'S-1-5-18' -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c echo system> $endedPath-system.txt & reg add $regPath /v $ended-system /d x /f"))
     Start-ScheduledTask -TaskName $task
     $system = (Wait-FileEvent "$endedPath-system.txt" 7776 $endedAt).Fields
     Write-Host "Other account: ProcessName=$($system.ProcessName); UserSid=$($system.UserSid); User=$($system.User)"
@@ -218,6 +218,18 @@ try {
     Write-Host "Ended programs with their user: $($named.Count) of $($events.Count) events for 20 files"
     Assert ($events.Count -eq 20 -and $named.Count -eq 20) 'a file change by a program that has ended names the user'
     Assert ($system.ProcessName -eq 'cmd' -and $system.UserSid -eq 'S-1-5-18' -and $system.User -eq [Security.Principal.SecurityIdentifier]::new('S-1-5-18').Translate([Security.Principal.NTAccount]).Value) 'a file change by another account names that account'
+
+    # The same applies to registry changes.
+    foreach ($number in 1..20) { & reg.exe add $regPath /v "$ended-$number" /d x /f | Out-Null }
+    $expected = @(1..20 | ForEach-Object { "$ended-$_ reg $($me.User.Value) $($me.Name) Attributed" }) + "$ended-system reg S-1-5-18 $($system.User) Attributed" | Sort-Object
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    do {
+        Start-Sleep -Seconds 2
+        $found = @(Get-WinFIMLogEvent -StartTime $endedAt -Id 7787 | Where-Object { $_.Fields.ValueName -like "$ended-*" } |
+            ForEach-Object { "$($_.Fields.ValueName) $($_.Fields.ProcessName) $($_.Fields.UserSid) $($_.Fields.User) $($_.Fields.AttributionStatus)" } | Sort-Object)
+    } while ($found.Count -lt $expected.Count -and (Get-Date) -lt $deadline)
+    Write-Host "Registry changes with a wrong or missing user: $(Compare-Object $expected $found | ForEach-Object { "$($_.InputObject) $($_.SideIndicator)" })"
+    Assert (($found -join '|') -eq ($expected -join '|')) 'a registry change by a program that has ended names the program and its user'
 
     # Windows hands over file events with a varying delay. One missed event in a few runs would go
     # unnoticed, so many changes must all be attributed.

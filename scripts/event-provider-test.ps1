@@ -123,6 +123,33 @@ try {
     Write-Host "Registry findings: $($found -join '; ')"
     Assert (($found -join '|') -eq ($expected -join '|')) 'only calls that changed the registry are reported'
 
+    # A value can change again before its event is handled. Each finding must show what its own call
+    # wrote, and a refused call wrote nothing.
+    $writtenAt = Get-Date
+    $open = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($regPath.Substring(5), $true)
+    try {
+        foreach ($number in 1..20) { $open.SetValue("written-$number", "first-$number"); $open.SetValue("written-$number", "second-$number") }
+        $open.SetValue('written-path', '%TEMP%\x', 'ExpandString')
+        $removed = $open.CreateSubKey('removed')
+        $open.DeleteSubKey('removed')
+        $refused = $false
+        try { $removed.SetValue('written-refused', 'x') } catch { $refused = $true } finally { $removed.Dispose() }
+        Assert $refused 'Windows refuses to write into a deleted key'
+        $open.SetValue('written-last', 1)
+    }
+    finally { $open.Dispose() }
+    $expected = @(1..20 | ForEach-Object { "written-$_=first-$_", "written-$_=second-$_" }) + 'written-path=%TEMP%\x' + 'written-last=1' | Sort-Object
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $found = @()
+    do {
+        Start-Sleep -Seconds 5
+        $complete = $found.Count -ge $expected.Count
+        $found = @(Get-WinFIMLogEvent -StartTime $writtenAt -Id 7787 | Where-Object { $_.Fields.ValueName -like 'written-*' } |
+            ForEach-Object { "$($_.Fields.ValueName)=$($_.Fields.Details)" } | Sort-Object)
+    } while (-not $complete -and (Get-Date) -lt $deadline)
+    Write-Host "Written values that differ: $(Compare-Object $expected $found | ForEach-Object { "$($_.InputObject) $($_.SideIndicator)" })"
+    Assert (($found -join '|') -eq ($expected -join '|')) 'a registry finding shows the value that its call wrote'
+
     # Windows reports a changed value under the real path of its key. The key must also be found when
     # the configured path contains a registry link, and be reported under the configured path.
     $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value

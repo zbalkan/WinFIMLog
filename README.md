@@ -6,10 +6,8 @@
 
 WinFIMLog is a Windows service for monitoring critical directories and Registry keys.
 
-The recurring snapshot schema, lifecycle, identity limitations and migration are
-specified in [ADR-0011](docs/adr/0011-baseline-and-evidence-data-model.md).
 All operational and architecture decisions are indexed in the
-[ADR index](docs/adr/README.md); the completed remediation record is ADR-0018.
+[ADR index](docs/adr/README.md).
 
 ## Usage
 
@@ -17,9 +15,8 @@ All operational and architecture decisions are indexed in the
 2. Default preferences are written to `HKLM\SOFTWARE\WinFIMLog`; machine policy at
    `HKLM\SOFTWARE\Policies\WinFIMLog` takes precedence value by value.
 3. The filesystem monitoring will always be started.
-4. Tier 0 filesystem and registry snapshots run at startup and recur at their
-   independently configured intervals. The legacy discovery flag is not a
-   completeness gate.
+4. Filesystem and registry snapshots run at startup and recur at their
+   independently configured intervals.
 5. Use the ADMX file for domain installations to manage the configuration.
 6. WinFIMLog evidence supports, but does not replace, incident investigation.
    Correlate it with sources such as Sysmon events 2, 9, 11, 12, 13, 14, 15,
@@ -28,23 +25,19 @@ All operational and architecture decisions are indexed in the
 ## Internals
 
 WinFIMLog supplies a hard-coded default scope when no effective preference or
-policy value exists. Configuration precedence, defaults and validation rules are
-listed in [ADR-0010](docs/adr/0010-configuration-contract.md).
+policy value exists.
 
-Recurring versioned snapshots are the Tier 0 completeness mechanism. Filesystem
-snapshots include files, directories, reparse-point nodes, ACL evidence and ADS
-names; reparse points are not traversed. Registry snapshots enumerate configured
-keys and typed values. A cursorless filesystem scan is committed only after two
-consecutive observations agree. Persistent differences found by comparison
-are emitted as baseline finding event 7795.
+Filesystem snapshots include files, directories, reparse points, permissions and
+the names of alternate data streams; the targets of reparse points are not
+followed. Registry snapshots include the configured keys and their typed values.
+Persistent differences from the previous snapshot are reported as event 7795.
 
-Notifications reduce latency but do not prove completeness. Filesystem
-attribution is best-effort ETW path/time correlation. Registry attribution is a
-post-event PID lookup and can be unavailable after process exit or access
-denial. Known watcher overflow and registry ETW loss emit a coverage gap and
-request a Tier 0 reconciliation snapshot. See [ADR-0009](docs/adr/0009-attribution-evidence-boundary.md),
-[ADR-0013](docs/adr/0013-health-and-coverage-contract.md), and
-[ADR-0014](docs/adr/0014-product-limitations.md).
+Live notifications report changes faster than snapshots but do not prove
+completeness. A change that is made and undone between two snapshots can be
+missed. The process and user of a change are best effort and can be missing,
+especially after the process has ended. When WinFIMLog detects that notifications
+were lost, it reports a coverage gap as event 7791. The next snapshot finds the
+changes that are still present.
 
 The repository is AGPL-3.0 licensed and consumes the separately licensed
 LGPL-2.1 `NtfsReader` component as a Git submodule; its licence is retained in
@@ -201,16 +194,9 @@ For ease of use, an ADMX file is created. So, the monitored paths, excluded path
     </tbody>
 </table>
 
-## Phase 1 reference documentation
+## Event Logs
 
-* [Event ID contract and Windows release gate](docs/adr/0012-event-contract.md)
-* [Attribution semantics and limitations](docs/adr/0009-attribution-evidence-boundary.md)
-* [Architecture decisions](docs/adr/README.md)
-* [Architecture remediation closure](docs/adr/0018-architecture-remediation-closure.md)
-
-### Event Logs
-
-All events are in `Applications and Services Logs > DeltaZulu-WinFIMLog-Monitor > Operational` and have named fields. See the [event contract](docs/adr/0012-event-contract.md) for the fields and [SIEM integration](docs/adr/0017-siem-integration.md) for collection.
+All events are in `Applications and Services Logs > DeltaZulu-WinFIMLog-Monitor > Operational` and have named fields.
 
 If that channel cannot be written, WinFIMLog reports the problem in the `Application` log with the source `.NET Runtime`, at most once per minute. Findings stay in the outbox until the channel works again.
 
@@ -295,7 +281,7 @@ Add `--remove-files` to remove the installed application directory as well. If y
 
 You need .NET 10 for the service. Version metadata is centralized in `Directory.Build.props`, and the `Publish WinFIMLog release` GitHub Actions workflow reads that version to tag and package a win-x64 release asset. Building the event provider needs the Windows SDK (`mc.exe` and `rc.exe`). The installer is built into the service executable and does not require WiX Toolset or the legacy .NET Framework feature set.
 
-`NtfsReader` is tracked as a Git submodule. Clone WinFIMLog with the submodule populated, or initialize it before restoring, building, or testing. The parent repository records the NtfsReader commit used by each WinFIMLog revision; the commands below therefore check out that pinned revision rather than an arbitrary current NtfsReader branch tip.[1]
+`NtfsReader` is tracked as a Git submodule. Clone WinFIMLog with the submodule populated, or initialize it before restoring, building, or testing. The parent repository records the NtfsReader commit used by each WinFIMLog revision; the commands below therefore check out that pinned revision rather than an arbitrary current NtfsReader branch tip. See the [Git documentation on submodules](https://git-scm.com/docs/git-submodule).
 
 ```powershell
 # New clone
@@ -319,15 +305,6 @@ dotnet restore .\WinFIMLog.slnx
 dotnet build .\WinFIMLog.slnx --configuration Release --no-restore
 dotnet test .\WinFIMLog.slnx --configuration Release --no-build
 ```
-
-Operational contracts are documented in [ADR-0012](docs/adr/0012-event-contract.md),
-[ADR-0013](docs/adr/0013-health-and-coverage-contract.md),
-[ADR-0016](docs/adr/0016-performance-qualification.md),
-and the [architecture decisions](docs/adr/README.md).
-
-## References
-
-[1]: https://git-scm.com/docs/git-submodule "Git documentation: git-submodule"
 
 ## Special thanks to:
 

@@ -36,6 +36,6 @@ namespace WinFIMLog.Jobs
         }
 
         internal static bool MustRelate(DateTimeOffset now, DateTimeOffset relatedUtc, TimeSpan elapsed) =>
-            elapsed > Interval || (now - relatedUtc - elapsed).Duration() > Tolerance;
+            elapsed >= Interval || (now - relatedUtc - elapsed).Duration() > Tolerance;
     }
 }

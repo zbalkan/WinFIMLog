@@ -29,6 +29,7 @@ public sealed class EventTimeTests
     }
 
     [TestMethod]
+    [DataRow(10000, 10000, true, DisplayName = "the interval is over")]
     [DataRow(5000, 5000, false, DisplayName = "nothing happened")]
     [DataRow(11000, 11000, true, DisplayName = "drift is possible")]
     [DataRow(3605000, 5000, true, DisplayName = "the clock was set forward")]

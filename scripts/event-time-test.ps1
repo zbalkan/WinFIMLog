@@ -34,6 +34,7 @@ function Assert-FindingTime([string]$Step) {
         if ($kind -eq 'registry') { Set-ItemProperty $run $name 'x' } else { [IO.File]::WriteAllText((Join-Path $env:SystemRoot "System32\$name.txt"), 'x') }
         $after = [DateTimeOffset]::UtcNow
         $fields = Wait-Finding $name
+        if ($fields.OccurredAtSource -ne $(if ($kind -eq 'registry') { 'KernelEvent' } else { 'Notification' })) { "$kind OccurredAtSource" }
         foreach ($field in 'OccurredAt', 'AttributionSourceTimestamp') {
             $time = [DateTimeOffset]::Parse($fields[$field], [cultureinfo]::InvariantCulture)
             $good = $time -ge $before - $tolerance -and $time -le $after + $tolerance -and $time.Offset -eq [TimeSpan]::Zero

@@ -196,7 +196,7 @@ For ease of use, an ADMX file is created. So, the monitored paths, excluded path
 
 ## Event Logs
 
-All events are in `Applications and Services Logs > DeltaZulu-WinFIMLog-Monitor > Operational` and have named fields. All times are in UTC. `OccurredAt` is the time of the change, and `OccurredAtSource` says how it is known: `KernelEvent` and `Notification` are accurate to milliseconds, while `Detection` means that a baseline found an older change.
+All events are in `Applications and Services Logs > DeltaZulu-WinFIMLog-Monitor > Operational` and have named fields. All times are in UTC. For a live finding, `OccurredAt` is the time of the change, normally accurate to milliseconds. For a baseline finding it is the time of the detection, because the change itself happened at an unknown time before. `OccurredAtSource` tells them apart: `KernelEvent` or `Notification` for live findings, `Detection` for baseline findings.
 
 If that channel cannot be written, WinFIMLog reports the problem in the `Application` log with the source `.NET Runtime`, at most once per minute. Findings stay in the outbox until the channel works again.
 

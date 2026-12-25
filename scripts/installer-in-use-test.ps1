@@ -22,7 +22,7 @@ function Invoke-Installer([string[]]$Arguments) {
 
 $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell'
 $policyExisted = Test-Path $policy
-if ($policyExisted -and (Get-Item $policy).Property | Where-Object { $_ -in 'EnableScripts', 'ExecutionPolicy' }) { throw 'This host already has a PowerShell execution policy.' }
+if ($policyExisted -and @((Get-Item $policy).Property | Where-Object { $_ -in 'EnableScripts', 'ExecutionPolicy' }).Count) { throw 'This host already has a PowerShell execution policy.' }
 
 $ready = Join-Path ([IO.Path]::GetTempPath()) "winfimlog-reader-$([Guid]::NewGuid().ToString('N')).txt"
 # Windows loads the texts of a provider as an image resource (0x20) and data file (0x2).
@@ -50,6 +50,8 @@ try {
     Assert ($output -match 'Close Event Viewer') 'the upgrade says which programs show old event texts'
     Assert ((Invoke-Installer 'install', '--start', '--quiet') -eq 0) 'the quiet installation succeeds'
     Assert ($output -eq '') 'the quiet installation writes nothing'
+    # Windows needs a moment to close the previous event channel.
+    foreach ($repeat in 1..3) { Assert ((Invoke-Installer 'install', '--start') -eq 0) 'another installation right after succeeds' }
     Assert (-not ($scripts | Where-Object { Test-Path -LiteralPath $_ })) 'the upgrade removes the scripts of older versions'
     Assert ((& wevtutil.exe ep) -contains 'DeltaZulu-WinFIMLog-Monitor') 'the event provider is registered'
     (Get-Service WinFIMLog).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))

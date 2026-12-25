@@ -83,8 +83,8 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path artifacts/win-x64/WinFIMLog.exe)) { throw 'Published executable is missing.' }
-          $scripts = @(Get-ChildItem artifacts/win-x64 -Recurse -Include *.ps1, *.psm1, *.cmd, *.bat)
-          if ($scripts) { throw "The package contains scripts: $($scripts.Name -join ', ')" }
+          $unexpected = @(Get-ChildItem artifacts/win-x64 -Recurse -File | Where-Object Extension -notin '.exe', '.dll', '.man', '.pdb')
+          if ($unexpected) { throw "The package contains unexpected files: $($unexpected.Name -join ', ')" }
 
       - name: Upload test results
         if: always()

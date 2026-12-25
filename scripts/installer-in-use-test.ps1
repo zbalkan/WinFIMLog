@@ -101,12 +101,16 @@ try {
     Assert ($recorded.Count -gt 0 -and $lost.Count -eq 0) 'the upgrades keep all recorded events'
 
     # The events are evidence, so they stay unless their removal is requested.
+    $fieldNames = (Get-WinFIMLogEvent -Id 7787 -MaxEvents 1).Fields.Keys | Sort-Object
     Assert ((Invoke-Installer 'uninstall') -eq 0) 'the uninstall without options succeeds'
     Assert ($output -match '--remove-events') 'the uninstall says where the events are'
     $log = Join-Path $env:SystemRoot 'System32\winevt\Logs\DeltaZulu-WinFIMLog-Monitor%4Operational.evtx'
     $kept = Get-WinEvent -Path $log -FilterXPath '*[System[EventID=7787]]' -MaxEvents 1
-    Assert ((Get-WinFIMLogFields $kept).TargetObject -like 'HK*') 'the events keep their named fields without an installation'
+    $names = (Get-WinFIMLogFields $kept).Keys | Sort-Object
+    Assert ($names.Count -eq 22 -and -not (Compare-Object $names $fieldNames)) 'the events keep their named fields without an installation'
     Assert ((Invoke-Installer 'install', '--start') -eq 0) 'the new installation succeeds'
+    (Get-Service WinFIMLog).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+    Assert ((Get-Service WinFIMLog).Status -eq 'Running') 'the service runs after the new installation'
     $now = [Collections.Generic.HashSet[string]]::new([string[]]@(Get-RecordedEvent))
     $lost = @($recorded | Where-Object { -not $now.Contains($_) })
     Write-Host "Events before the uninstall: $($recorded.Count), lost: $($lost.Count)"

@@ -72,6 +72,7 @@ jobs:
           if (-not $providers) { throw 'Could not list the event providers.' }
           $left = @($logs + $providers | Where-Object { $_ -like '*WinFIM*' })
           if ($left) { throw "Remains after uninstall: $($left -join ', ')" }
+          if (Test-Path "$env:SystemRoot\System32\winevt\Logs\*WinFIMLog*") { throw 'The event log file remains after uninstall.' }
           if (Get-Service WinFIMLog -ErrorAction SilentlyContinue) { throw 'The service remains after uninstall.' }
           if (Test-Path "$env:ProgramFiles\WinFIMLog") { throw 'The installation directory remains after uninstall.' }
           # Every failure above throws. Without this, the exit code of wevtutil would decide the step.

@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -26,17 +26,19 @@ namespace WinFIMLog.Jobs
 
         // The kernel reports every open under this name, not only the creation of a file.
         private const string OpenOpcode = "Create";
+
+        // FILE_DELETE_ON_CLOSE
+        private const long DeleteOnClose = 0x1000;
+
         private const string LegacySessionNamePrefix = "WinFIMLog-FileIO-";
         private static readonly TimeSpan FlushInterval = TimeSpan.FromMilliseconds(50);
-        private static readonly TimeSpan AttributionLifetime = TimeSpan.FromSeconds(10);
 
-        private readonly ConcurrentDictionary<string, Attribution> _attributions =
-            new(StringComparer.OrdinalIgnoreCase);
-
+        private readonly FileChangeHistory _history = new();
         private readonly ILogger _logger;
         private readonly ProcessTracker _processes = new();
         private readonly int _serviceProcessId = Environment.ProcessId;
         private readonly Settings _settings;
+        private long _eventsLost;
         private readonly ManualResetEventSlim _started = new(false);
         private volatile Marker? _marker;
         private TraceEventSession? _session;
@@ -83,21 +85,32 @@ namespace WinFIMLog.Jobs
             _started.Wait(TimeSpan.FromSeconds(2));
         }
 
-        internal bool TryGet(string path, out Attribution attribution)
+        /// <summary>Finds who made the change of a notification.</summary>
+        internal bool TryFind(RawFileSystemNotification change, out Attribution author, out string confidence,
+            out string? doubt)
         {
-            if (_attributions.TryGetValue(path, out attribution!) &&
-                DateTime.UtcNow - attribution.RecordedAt <= AttributionLifetime)
-            {
-                return true;
-            }
-
-            _attributions.TryRemove(path, out _);
-            attribution = default;
-            return false;
+            // Windows records a rename under the old name. A file that is moved out of the monitored
+            // folders is reported as deleted.
+            var wanted = change.OldPath is not null ? FileActions.Rename
+                : change.Category == ChangeCategory.Deleted ? FileActions.Delete | FileActions.Rename
+                : FileActions.Change;
+            return _history.TryFind(change.OldPath ?? change.FullPath, wanted, change.CapturedAt, out author,
+                out confidence, out doubt);
         }
 
-        private static bool IsMutation(string opcodeName) => opcodeName is
-            OpenOpcode or "Write" or "Delete" or "Rename" or "SetInfo" or "SetInformation";
+        /// <summary>Call this after all notifications that arrived together were looked up.</summary>
+        internal void CompleteBatch() => _history.CompleteBatch();
+
+        private static FileActions GetActions(TraceEvent data) => data.OpcodeName switch
+        {
+            "Write" or "SetInfo" or "SetInformation" => FileActions.Change,
+            "Rename" => FileActions.Rename,
+            "Delete" => FileActions.Delete,
+            // A program such as cmd deletes a file by opening it with this option. No other event follows.
+            OpenOpcode when (Convert.ToInt64(data.PayloadByName("CreateOptions"), CultureInfo.InvariantCulture) & DeleteOnClose) != 0 =>
+                FileActions.Delete,
+            _ => FileActions.None
+        };
 
         /// <summary>Waits until every file event from before this call has been processed.</summary>
         /// <remarks>
@@ -117,6 +130,12 @@ namespace WinFIMLog.Jobs
             _marker = marker;
             try
             {
+                if (session.EventsLost is var lost && lost > _eventsLost)
+                {
+                    _eventsLost = lost;
+                    _processes.EventsLost();
+                }
+
                 try
                 {
                     using var handle = File.OpenHandle(
@@ -189,7 +208,7 @@ namespace WinFIMLog.Jobs
 
             if (data.ProcessID <= 0 ||
                 !string.Equals(data.TaskName, "FileIO", StringComparison.OrdinalIgnoreCase) ||
-                !IsMutation(data.OpcodeName))
+                !(data.OpcodeName is OpenOpcode or "Write" or "Delete" or "Rename" or "SetInfo" or "SetInformation"))
             {
                 return;
             }
@@ -201,19 +220,19 @@ namespace WinFIMLog.Jobs
                 return;
             }
 
-            var isChange = !string.Equals(data.OpcodeName, OpenOpcode, StringComparison.Ordinal);
-            if (!isChange && TryGet(path, out var known) &&
-                (known.IsChange || known.Status == AttributionStatus.Attributed))
+            var actions = GetActions(data);
+            var now = DateTimeOffset.UtcNow;
+            if (actions == FileActions.None && _history.IsKnown(path, now))
             {
-                // Opening a file says little: a later reader must not replace who changed it.
                 return;
             }
 
             var timestamp = new DateTimeOffset(data.TimeStamp);
             var (status, missingReason, process) = _processes.Resolve(data.ProcessID, timestamp);
-            _attributions[path] = new Attribution(data.ProcessID, isChange,
+            _history.Record(path, actions, new Attribution(data.ProcessID,
                 process?.ProcessName ?? (status == AttributionStatus.Unavailable ? data.ProcessName : null) ?? string.Empty,
-                DateTime.UtcNow, timestamp, process?.Username, process?.UserSid, status, missingReason, process?.Image);
+                timestamp, process?.Username, process?.UserSid, status, missingReason, process?.Image,
+                process?.StartedAt), now);
         }
 
         private void RemoveLegacySessions()
@@ -250,19 +269,23 @@ namespace WinFIMLog.Jobs
         }
 
         // TraceEventSource is already a synchronous, forward-only stream. Keeping its small
-        // projection as a value in the coalescing dictionary avoids allocating one wrapper object
+        // projection as a value in the history of each file avoids allocating one wrapper object
         // per FileIO event; adding a Channel/IAsyncEnumerable stage would instead retain events
         // and allocate queue nodes or async state while providing no additional backpressure to ETW.
         internal readonly record struct Attribution(
             int ProcessID,
-            bool IsChange,
             string ProcessName,
-            DateTime RecordedAt,
             DateTimeOffset SourceTimestamp,
             string? Username,
             string? UserSID,
             AttributionStatus Status,
             string? MissingReason,
-            string? Image = null);
+            string? Image = null,
+            DateTimeOffset? ProcessStartedAt = null)
+        {
+            /// <summary>Windows reuses process IDs, so the ID alone does not identify a process.</summary>
+            internal bool IsSameProcess(Attribution other) =>
+                ProcessID == other.ProcessID && ProcessStartedAt == other.ProcessStartedAt;
+        }
     }
 }

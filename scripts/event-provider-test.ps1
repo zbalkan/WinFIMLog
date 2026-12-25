@@ -36,7 +36,7 @@ function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { thr
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
 $createdRun = $false
-$marker = $byThis = $byChild = $series = $ended = $task = $createdKey = $created = $linkPath = $newClass = $null
+$marker = $byThis = $byChild = $shared = $series = $ended = $task = $createdKey = $created = $linkPath = $newClass = $null
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -201,6 +201,38 @@ try {
     Assert ($written.UserSid -eq $me.User.Value -and $written.User -eq $me.Name) 'a file change names the user'
     Assert ($child.ProcessName -eq 'cmd') 'a file change by a program that has ended names the program'
 
+    # Different programs can change, rename and delete the same file within seconds. Each finding must
+    # name its own program. The changes of the last file are too quick to be handled one by one.
+    $shared = Join-Path $env:SystemRoot "System32\winfimlog-shared-$([Guid]::NewGuid().ToString('N'))"
+    $sharedAt = Get-Date
+    $ids = @{}
+    function Invoke-Cmd([string]$Step, [string]$Command) {
+        $process = Start-Process cmd.exe -ArgumentList '/c', $Command -PassThru -Wait -WindowStyle Hidden
+        $ids[$Step] = $process.Id
+    }
+    foreach ($pause in 3, 0) {
+        $path = "$shared-$pause"
+        [IO.File]::WriteAllText("$path.txt", 'x'); $ids["7776 $path.txt"] = $PID
+        Start-Sleep $pause
+        Invoke-Cmd "7777 $path-new.txt" "ren `"$path.txt`" `"$(Split-Path "$path-new.txt" -Leaf)`""
+        Start-Sleep $pause
+        Invoke-Cmd "7778 $path-new.txt" "del `"$path-new.txt`""
+    }
+    # Windows itself writes a copied file to the disk.
+    Invoke-Cmd "7776 $shared-big.txt" "copy `"$env:SystemRoot\explorer.exe`" `"$shared-big.txt`""
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    do {
+        Start-Sleep -Seconds 2
+        $events = @(Get-WinFIMLogEvent -StartTime $sharedAt -Id 7776, 7777, 7778 | Where-Object { $ids.ContainsKey("$($_.Id) $($_.Fields.TargetFilename)") } | Sort-Object RecordId)
+        $missing = @($ids.Keys | Where-Object { $_ -notin ($events | ForEach-Object { "$($_.Id) $($_.Fields.TargetFilename)" }) })
+    } while ($missing -and (Get-Date) -lt $deadline)
+    foreach ($event in $events) {
+        $fields = $event.Fields
+        Write-Host "$($event.Id) $(Split-Path $fields.TargetFilename -Leaf): $($fields.ProcessName) $($fields.ProcessId), expected $($ids["$($event.Id) $($fields.TargetFilename)"]), $($fields.AttributionConfidence) $($fields.AttributionMissingReason)"
+    }
+    $wrong = @($events | Where-Object { $_.Fields.ProcessId -ne $ids["$($_.Id) $($_.Fields.TargetFilename)"] -or $_.Fields.AttributionConfidence -ne 'High' })
+    Assert (-not $missing -and -not $wrong) 'each change of a shared file names the program that made it'
+
     # A program can end before anyone can ask Windows about its user, so the user must come from the
     # event of its start. The task runs as another account, which shows that the user is not assumed.
     $ended = "winfimlog-ended-$([Guid]::NewGuid().ToString('N'))"
@@ -339,6 +371,7 @@ finally {
     if ($createdKey) { Remove-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\$createdKey" -Recurse -Force -ErrorAction SilentlyContinue }
     if ($task) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }
     if ($ended) { Remove-Item (Join-Path $env:SystemRoot "System32\$ended-*.txt") -Force -ErrorAction SilentlyContinue }
+    if ($shared) { Remove-Item "$shared*" -Force -ErrorAction SilentlyContinue }
     if ($series) { Remove-Item (Join-Path $env:SystemRoot "System32\$series-*.txt") -Force -ErrorAction SilentlyContinue }
     if ($marker) { Remove-Item $marker -Force -ErrorAction SilentlyContinue }
     if ($createdRun -and $key -and -not $key.ValueCount -and -not $key.SubKeyCount) { Remove-Item $run -ErrorAction SilentlyContinue }

@@ -47,10 +47,10 @@ namespace WinFIMLog.Jobs
         /// <summary>Whether the call is known to have changed nothing.</summary>
         /// <remarks>
         /// Without a clear result of this very call this is false, so a change is never dropped for lack
-        /// of evidence. A result from before the call belongs to a call whose event was lost.
+        /// of evidence. A result from before or after the call belongs to another call.
         /// </remarks>
-        internal bool ChangedNothing(int threadId, RegistryCall call, double callStartedAt) =>
+        internal bool ChangedNothing(int threadId, RegistryCall call, double startedAt, double endedAt) =>
             _results.Remove(threadId, out var result) && result.ChangedNothing && result.Call == call &&
-            result.At >= callStartedAt;
+            result.At >= startedAt && result.At <= endedAt;
     }
 }

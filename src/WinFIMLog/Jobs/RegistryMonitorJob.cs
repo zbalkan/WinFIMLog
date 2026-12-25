@@ -161,7 +161,8 @@ namespace WinFIMLog.Jobs
 
         private void ProcessChange(RegistryTraceData data, RegistryCall call, RegistryCallResults results)
         {
-            if (!results.ChangedNothing(data.ThreadID, call, data.TimeStampRelativeMSec - data.ElapsedTimeMSec))
+            var endedAt = data.TimeStampRelativeMSec;
+            if (!results.ChangedNothing(data.ThreadID, call, endedAt - data.ElapsedTimeMSec, endedAt))
             {
                 ProcessEvent(data);
             }

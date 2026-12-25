@@ -21,7 +21,7 @@ public sealed class RegistryCallResultsTests
     {
         results.Record(7, RegistryCall.CreateKey, 10.5, status, disposition);
 
-        Assert.AreEqual(expected, results.ChangedNothing(7, RegistryCall.CreateKey, 10));
+        Assert.AreEqual(expected, results.ChangedNothing(7, RegistryCall.CreateKey, 10, 11));
     }
 
     [TestMethod]
@@ -32,7 +32,7 @@ public sealed class RegistryCallResultsTests
         results.Record(7, RegistryCall.CreateKey, 10.4, FollowLink, 0);
         results.Record(7, RegistryCall.CreateKey, 10.5, 0, disposition);
 
-        Assert.AreEqual(expected, results.ChangedNothing(7, RegistryCall.CreateKey, 10));
+        Assert.AreEqual(expected, results.ChangedNothing(7, RegistryCall.CreateKey, 10, 11));
     }
 
     [TestMethod]
@@ -40,7 +40,7 @@ public sealed class RegistryCallResultsTests
     {
         results.Record(7, RegistryCall.CreateKey, 10.4, FollowLink, 0);
 
-        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 10));
+        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 10, 11));
     }
 
     [TestMethod]
@@ -50,10 +50,10 @@ public sealed class RegistryCallResultsTests
     {
         var call = (RegistryCall)id;
         results.Record(7, call, 10.5, 0, null);
-        Assert.IsFalse(results.ChangedNothing(7, call, 10));
+        Assert.IsFalse(results.ChangedNothing(7, call, 10, 11));
 
         results.Record(7, call, 10.5, AccessDenied, null);
-        Assert.IsTrue(results.ChangedNothing(7, call, 10));
+        Assert.IsTrue(results.ChangedNothing(7, call, 10, 11));
     }
 
     [TestMethod]
@@ -64,22 +64,25 @@ public sealed class RegistryCallResultsTests
     {
         results.Record(7, RegistryCall.SetInformation, 10.5, 0, kind);
 
-        Assert.AreEqual(expected, results.ChangedNothing(7, RegistryCall.SetInformation, 10));
+        Assert.AreEqual(expected, results.ChangedNothing(7, RegistryCall.SetInformation, 10, 11));
     }
 
     [TestMethod]
     public void A_call_without_its_own_result_is_kept()
     {
-        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 10), "no result");
+        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 10, 11), "no result");
 
         results.Record(8, RegistryCall.CreateKey, 10.5, 0, Opened);
-        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 10), "another thread");
+        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 10, 11), "another thread");
 
         results.Record(7, RegistryCall.DeleteKey, 10.5, AccessDenied, null);
-        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 10), "another call");
+        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 10, 11), "another call");
 
         results.Record(7, RegistryCall.CreateKey, 10.5, 0, Opened);
-        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 11), "an earlier call whose event was lost");
+        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 11, 12), "an earlier call whose event was lost");
+
+        results.Record(7, RegistryCall.CreateKey, 10.5, 0, Opened);
+        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 9, 10), "a later call");
     }
 
     [TestMethod]
@@ -87,7 +90,7 @@ public sealed class RegistryCallResultsTests
     {
         results.Record(7, RegistryCall.CreateKey, 10.5, 0, Opened);
 
-        Assert.IsTrue(results.ChangedNothing(7, RegistryCall.CreateKey, 10));
-        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 10));
+        Assert.IsTrue(results.ChangedNothing(7, RegistryCall.CreateKey, 10, 11));
+        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 10, 11));
     }
 }

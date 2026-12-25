@@ -1,0 +1,58 @@
+#Requires -RunAsAdministrator
+# Checks that an upgrade and an uninstall work while another program shows events of WinFIMLog.
+# Windows loads the event provider DLL into such a program and keeps it until the program ends.
+param([Parameter(Mandatory)][string]$Executable)
+$ErrorActionPreference = 'Stop'
+$directory = Join-Path $env:ProgramFiles 'WinFIMLog'
+$library = Join-Path $directory 'WinFIMLog.EventProvider.dll'
+
+function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { throw "FAILED: $Message" }; Write-Host "ok: $Message" }
+function Test-InUse([string]$Path) {
+    try { [IO.File]::Open($Path, 'Open', 'ReadWrite', 'None').Dispose(); return $false }
+    catch { return $true }
+}
+function Invoke-Installer([string[]]$Arguments) {
+    # The output of a native program must not become the result of the function.
+    & $Executable @Arguments 2>&1 | Out-Host
+    return $LASTEXITCODE
+}
+
+$ready = Join-Path ([IO.Path]::GetTempPath()) "winfimlog-reader-$([Guid]::NewGuid().ToString('N')).txt"
+# Windows loads the texts of a provider as an image resource (0x20) and data file (0x2).
+$script = @"
+Add-Type -Namespace Test -Name Native -MemberDefinition '[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr LoadLibraryExW(string path, IntPtr file, uint flags);'
+if ([Test.Native]::LoadLibraryExW('$library', [IntPtr]::Zero, 0x22) -eq [IntPtr]::Zero) { exit 1 }
+Set-Content '$ready' loaded
+Start-Sleep 600
+"@
+$reader = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-EncodedCommand',
+    ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script)))
+try {
+    for ($wait = 0; -not (Test-Path $ready) -and $wait -lt 60; $wait++) { Start-Sleep -Seconds 1 }
+    Assert (Test-Path $ready) 'another program loaded the event provider'
+    Assert (Test-InUse $library) 'Windows does not let the file be overwritten'
+
+    Assert ((Invoke-Installer 'install', '--start') -eq 0) 'the upgrade succeeds'
+    (Get-Service WinFIMLog).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+    Assert ((Get-Service WinFIMLog).Status -eq 'Running') 'the service runs after the upgrade'
+    Assert (-not (Test-InUse $library)) 'the event provider was replaced'
+
+    # The installed program also removes its own file, which is in use too.
+    $Executable = Join-Path $directory (Split-Path $Executable -Leaf)
+    Assert ((Invoke-Installer 'uninstall', '--remove-files') -eq 0) 'the uninstall succeeds'
+    Assert (-not (Get-Service WinFIMLog -ErrorAction SilentlyContinue)) 'the service is removed'
+    $left = @(Get-ChildItem $directory -File -Recurse | ForEach-Object Name)
+    Write-Host "Left until the restart: $($left -join ', ')"
+    Assert ($left -like 'WinFIMLog.EventProvider.dll.*.old' -and -not ($left -notlike '*.old')) 'only files in use remain, under another name'
+    $pending = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager').PendingFileRenameOperations
+    Write-Host "Registered for the restart: $($pending -join ' | ')"
+    foreach ($path in @($left | ForEach-Object { Join-Path $directory $_ }) + $directory) {
+        # Newer versions of Windows can put a marker before the path.
+        Assert ([bool]($pending | Where-Object { $_.EndsWith("\??\$path", 'OrdinalIgnoreCase') })) "Windows deletes '$path' at the restart"
+    }
+}
+finally {
+    $reader | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+    Remove-Item $ready -Force -ErrorAction SilentlyContinue
+}
+Write-Host 'Installer test with files in use passed.' -ForegroundColor Green

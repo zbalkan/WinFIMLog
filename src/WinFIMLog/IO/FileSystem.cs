@@ -61,7 +61,7 @@ namespace WinFIMLog.IO
             Parallel.ForEach(ntfsDrives, driveToAnalyze =>
             {
                 var ntfsReader = new NtfsReader(driveToAnalyze, RetrieveMode.All);
-                var files = ntfsReader.GetNodesParallel(driveToAnalyze.Name)
+                var files = ntfsReader.GetNodes(driveToAnalyze.Name)
                     .Where(node => (node.Attributes &
                         (Attributes.Temporary |
                          Attributes.System |

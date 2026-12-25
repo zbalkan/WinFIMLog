@@ -38,6 +38,7 @@ namespace WinFIMLog.Jobs
         private readonly ProcessTracker _processes = new();
         private readonly int _serviceProcessId = Environment.ProcessId;
         private readonly Settings _settings;
+        private long _eventsLost;
         private readonly ManualResetEventSlim _started = new(false);
         private volatile Marker? _marker;
         private TraceEventSession? _session;
@@ -129,6 +130,12 @@ namespace WinFIMLog.Jobs
             _marker = marker;
             try
             {
+                if (session.EventsLost is var lost && lost > _eventsLost)
+                {
+                    _eventsLost = lost;
+                    _processes.EventsLost();
+                }
+
                 try
                 {
                     using var handle = File.OpenHandle(
@@ -224,7 +231,8 @@ namespace WinFIMLog.Jobs
             var (status, missingReason, process) = _processes.Resolve(data.ProcessID, timestamp);
             _history.Record(path, actions, new Attribution(data.ProcessID,
                 process?.ProcessName ?? (status == AttributionStatus.Unavailable ? data.ProcessName : null) ?? string.Empty,
-                timestamp, process?.Username, process?.UserSid, status, missingReason, process?.Image), now);
+                timestamp, process?.Username, process?.UserSid, status, missingReason, process?.Image,
+                process?.StartedAt), now);
         }
 
         private void RemoveLegacySessions()
@@ -272,6 +280,12 @@ namespace WinFIMLog.Jobs
             string? UserSID,
             AttributionStatus Status,
             string? MissingReason,
-            string? Image = null);
+            string? Image = null,
+            DateTimeOffset? ProcessStartedAt = null)
+        {
+            /// <summary>Windows reuses process IDs, so the ID alone does not identify a process.</summary>
+            internal bool IsSameProcess(Attribution other) =>
+                ProcessID == other.ProcessID && ProcessStartedAt == other.ProcessStartedAt;
+        }
     }
 }

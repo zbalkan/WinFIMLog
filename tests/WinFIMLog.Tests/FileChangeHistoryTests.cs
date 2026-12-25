@@ -27,6 +27,45 @@ public sealed class FileChangeHistoryTests
     }
 
     [TestMethod]
+    public void A_rename_names_the_program_that_renamed()
+    {
+        Record(First, FileActions.Rename);
+        Record(Second, FileActions.Delete);
+
+        AssertFound(First, "High", null, FileActions.Rename);
+    }
+
+    [TestMethod]
+    public void A_reused_process_id_is_another_program()
+    {
+        history.Record(Path, FileActions.Change, Author(First) with { ProcessStartedAt = Now }, Now);
+        history.Record(Path, FileActions.Change, Author(First) with { ProcessStartedAt = Now.AddSeconds(1) }, Now);
+
+        AssertFound(First, "Low", "SeveralProcesses: p100 (100), p100 (100)");
+    }
+
+    [TestMethod]
+    public void A_forgotten_candidate_leaves_a_doubt()
+    {
+        Record(First, FileActions.Delete);
+        for (var process = 1000; process < 1016; process++)
+        {
+            Record(process, FileActions.Change);
+        }
+
+        Record(Second, FileActions.Delete);
+        AssertFound(Second, "Low", "SeveralProcesses: p200 (200), ...", FileActions.Delete);
+    }
+
+    [TestMethod]
+    public void An_uncertain_process_is_not_reported_as_certain()
+    {
+        history.Record(Path, FileActions.Change, Author(First) with { MissingReason = "KernelEventsLost" }, Now);
+
+        AssertFound(First, "Low", "KernelEventsLost");
+    }
+
+    [TestMethod]
     public void An_earlier_change_does_not_explain_a_deletion_with_certainty()
     {
         Record(First, FileActions.Change);
@@ -132,10 +171,7 @@ public sealed class FileChangeHistoryTests
     public void Old_files_are_forgotten()
     {
         Record(First, FileActions.Change);
-        for (var number = 0; number < 5000; number++)
-        {
-            history.Record("other", FileActions.Change, Author(First), Now + FileChangeHistory.Retention + TimeSpan.FromSeconds(1));
-        }
+        history.Record("other", FileActions.Change, Author(First), Now + FileChangeHistory.Retention + TimeSpan.FromSeconds(1));
 
         Assert.IsFalse(history.TryFind(Path, FileActions.Change, Now, out _, out _, out _));
     }

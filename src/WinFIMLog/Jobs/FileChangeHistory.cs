@@ -36,12 +36,13 @@ namespace WinFIMLog.Jobs
         private const int SystemProcess = 4;
 
         private const int MaximumEntriesPerFile = 16;
-        private const int RecordsBetweenCleanups = 4096;
 
-        private readonly Dictionary<string, List<Entry>> _files = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly TimeSpan CleanupInterval = TimeSpan.FromMinutes(1);
+
+        private readonly Dictionary<string, FileEntries> _files = new(StringComparer.OrdinalIgnoreCase);
         private readonly Lock _lock = new();
         private readonly HashSet<Entry> _used = [];
-        private int _records;
+        private DateTimeOffset _cleanedAt;
 
         /// <summary>Whether a program that opens the file would add nothing to what is known.</summary>
         internal bool IsKnown(string path, DateTimeOffset now)
@@ -58,9 +59,10 @@ namespace WinFIMLog.Jobs
         {
             lock (_lock)
             {
-                if (++_records % RecordsBetweenCleanups == 0)
+                if ((now - _cleanedAt).Duration() > CleanupInterval)
                 {
                     RemoveOld(now);
+                    _cleanedAt = now;
                 }
 
                 if (!_files.TryGetValue(path, out var entries))
@@ -70,7 +72,7 @@ namespace WinFIMLog.Jobs
 
                 // The writes of one program are one change. After its finding a new one begins.
                 if (entries.Count > 0 && entries[^1] is { Reported: false } last && !_used.Contains(last) &&
-                    last.Author.ProcessID == author.ProcessID && last.Actions != FileActions.None && actions != FileActions.None)
+                    last.Author.IsSameProcess(author) && last.Actions != FileActions.None && actions != FileActions.None)
                 {
                     last.Actions |= actions;
                     last.Author = author;
@@ -78,8 +80,15 @@ namespace WinFIMLog.Jobs
                     return;
                 }
 
+                if (entries.TrueForAll(entry => entry.Reported))
+                {
+                    entries.ForgotUnreported = false;
+                }
+
                 if (entries.Count == MaximumEntriesPerFile)
                 {
+                    // A finding must not claim to be certain when one of its candidates was forgotten.
+                    entries.ForgotUnreported |= !entries[0].Reported;
                     entries.RemoveAt(0);
                 }
 
@@ -120,10 +129,16 @@ namespace WinFIMLog.Jobs
                 else
                 {
                     author = changes[^1].Author;
-                    var programs = changes.Select(entry => entry.Author).DistinctBy(item => item.ProcessID).ToList();
-                    confidence = programs.Count == 1 ? "High" : "Low";
-                    doubt = programs.Count == 1 ? null : "SeveralProcesses: " + string.Join(", ", programs.Select(item =>
-                        string.Create(CultureInfo.InvariantCulture, $"{item.ProcessName} ({item.ProcessID})")));
+                    var programs = changes.Select(entry => entry.Author).DistinctBy(item => (item.ProcessID, item.ProcessStartedAt))
+                        .Select(item => string.Create(CultureInfo.InvariantCulture, $"{item.ProcessName} ({item.ProcessID})")).ToList();
+                    if (entries!.ForgotUnreported)
+                    {
+                        programs.Add("...");
+                    }
+
+                    // An attributed author can still carry a reason to doubt it.
+                    doubt = programs.Count == 1 ? author.MissingReason : "SeveralProcesses: " + string.Join(", ", programs);
+                    confidence = doubt is null ? "High" : "Low";
                 }
 
                 if (author.Status != AttributionStatus.Attributed)
@@ -161,6 +176,11 @@ namespace WinFIMLog.Jobs
                     _files.Remove(path);
                 }
             }
+        }
+
+        private sealed class FileEntries : List<Entry>
+        {
+            internal bool ForgotUnreported { get; set; }
         }
 
         private sealed class Entry

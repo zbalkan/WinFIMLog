@@ -25,15 +25,16 @@ The existing kernel session enables process start/stop, process rundown, FileIO,
 
 Registry monitoring follows the processes in its own kernel session in the same way. A registry event names its process itself, so the confidence of an attributed event is `High`. After lost kernel events, WinFIMLog may have missed that a known process ended and that its PID was reused. Such an attribution has the confidence `Low` and the reason `KernelEventsLost`, until the process with that PID is seen starting.
 
-The source timestamp is the ETW timestamp. The join between a file notification and a kernel event uses the path, the kind of change and the time, which may differ by up to ten seconds. A change that has been reported does not explain a later one. Confidence is `High` only when exactly one process did what the finding says, and `None` for missing evidence. `Low` names the most likely process, and `AttributionMissingReason` says why it is not certain:
+The source timestamp is the ETW timestamp. The join between a file notification and a kernel event uses the path, the kind of change and the time, which may differ by up to ten seconds. A change that has been reported does not explain a later one. Confidence is `High` only when exactly one process, not counting `System`, did what the finding says, and `None` for missing evidence. `Low` names the most likely process, and `AttributionMissingReason` says why it is not certain:
 
 | Reason | Meaning |
 |---|---|
-| `SeveralProcesses: name (PID), …` | These processes changed the file so quickly that their findings cannot be told apart |
+| `SeveralProcesses: name (PID), …` | These processes changed the file so quickly that their findings cannot be told apart. The list ends with `...` when there were too many to remember |
+| `KernelEventsLost` | Kernel events were lost, so the PID may belong to another process |
 | `NoMatchingFileEvent` | The process opened the file or changed it before, but no event shows it doing this |
 | `WrittenBySystem` | Windows wrote the file for another program, or for a client on another host |
 
-Events are kept for ten minutes, so a queue of notifications that takes longer loses its attribution.
+Events are kept for at least ten minutes. When a queue of notifications takes longer, findings can lose their attribution.
 
 The user comes from the kernel event of the process start, so it stays available after the process has ended. If that event names no user, the token of the running process is read instead, and the user is empty if the process has already ended. The image path is always read from the running process and is empty after exit or access denial.
 

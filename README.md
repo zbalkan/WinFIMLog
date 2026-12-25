@@ -259,6 +259,12 @@ The default install directory is `%ProgramFiles%\WinFIMLog`. Override it when ne
 .\publish\win-x64\WinFIMLog.exe install --install-dir 'C:\Program Files\WinFIMLog'
 ```
 
+For scripts and CI, add `--quiet` to `install` or `uninstall`. Only errors are then written, and the exit code is 0 on success and 1 on failure:
+
+```powershell
+.\publish\win-x64\WinFIMLog.exe install --start --quiet
+```
+
 ### Upgrade from a build before 0.2.0
 
 Version 0.2.0 replaces the classic `WinFIMLog` event log. The upgrade keeps the old log and its events, but nothing new is written to it. Records still waiting in the old format cannot be delivered, so let the old service finish delivery first, or delete `%ProgramData%\FIM\fim.db` while the service is stopped to start with a new baseline. Point the SIEM to the new channel.

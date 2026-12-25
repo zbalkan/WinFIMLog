@@ -4,6 +4,7 @@
 # Windows loads the event provider DLL into such a program and keeps it until the program ends.
 param([Parameter(Mandatory)][string]$Executable)
 $ErrorActionPreference = 'Stop'
+$package = $Executable
 $directory = Join-Path $env:ProgramFiles 'WinFIMLog'
 $library = Join-Path $directory 'WinFIMLog.EventProvider.dll'
 
@@ -14,7 +15,8 @@ function Test-InUse([string]$Path) {
 }
 function Invoke-Installer([string[]]$Arguments) {
     # The output of a native program must not become the result of the function.
-    & $Executable @Arguments 2>&1 | Out-Host
+    $script:output = (& $Executable @Arguments 2>&1 | Out-String).Trim()
+    Write-Host $script:output
     return $LASTEXITCODE
 }
 
@@ -45,6 +47,9 @@ try {
     $scripts | ForEach-Object { Set-Content -LiteralPath $_ -Value 'exit 1' }
 
     Assert ((Invoke-Installer 'install', '--start') -eq 0) 'the upgrade succeeds'
+    Assert ($output -match 'Close Event Viewer') 'the upgrade says which programs show old event texts'
+    Assert ((Invoke-Installer 'install', '--start', '--quiet') -eq 0) 'the quiet installation succeeds'
+    Assert ($output -eq '') 'the quiet installation writes nothing'
     # Windows needs a moment to close the previous event channel.
     foreach ($repeat in 1..3) { Assert ((Invoke-Installer 'install', '--start') -eq 0) 'another installation right after succeeds' }
     Assert (-not ($scripts | Where-Object { Test-Path -LiteralPath $_ })) 'the upgrade removes the scripts of older versions'
@@ -56,6 +61,7 @@ try {
     # The installed program also removes its own file, which is in use too.
     $Executable = Join-Path $directory (Split-Path $Executable -Leaf)
     Assert ((Invoke-Installer 'uninstall', '--remove-files') -eq 0) 'the uninstall succeeds'
+    Assert ($output -match 'Close Event Viewer') 'the uninstall says which programs to close'
     Assert (-not (Get-Service WinFIMLog -ErrorAction SilentlyContinue)) 'the service is removed'
     Assert ((& wevtutil.exe ep) -notcontains 'DeltaZulu-WinFIMLog-Monitor') 'the event provider is removed'
     Assert (-not [Diagnostics.EventLog]::SourceExists('WinFIMLog')) 'the event source is removed'
@@ -75,4 +81,12 @@ finally {
     $reader | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
     Remove-Item $ready -Force -ErrorAction SilentlyContinue
 }
+
+# A failure is one readable message, also with --quiet, and an exit code.
+$Executable = $package
+Assert ((Invoke-Installer 'install', '--quiet', '--install-dir', "$env:SystemRoot\explorer.exe") -eq 1) 'a failed installation has exit code 1'
+Assert ($output -match '^WinFIMLog could not be installed' -and $output -notmatch 'Unhandled|\n\s+at ') 'a failed installation gives a readable message'
+
 Write-Host 'Installer test with files in use passed.' -ForegroundColor Green
+# Without this, the exit code of the failed installation would decide the step.
+exit 0

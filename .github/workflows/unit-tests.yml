@@ -123,6 +123,10 @@ jobs:
         shell: pwsh
         run: ./scripts/event-provider-test.ps1
 
+      - name: Test event times
+        shell: pwsh
+        run: ./scripts/event-time-test.ps1
+
       - name: Upgrade and uninstall while files are in use
         shell: pwsh
         run: ./scripts/installer-in-use-test.ps1 -Executable ./publish/WinFIMLog.exe

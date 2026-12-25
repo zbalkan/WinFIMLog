@@ -7,7 +7,7 @@ namespace WinFIMLog.Events
 {
     public sealed class EventOutboxRepository
     {
-        private const int LongestDelaySeconds = 300;
+        private const int LongestDelaySeconds = 256;
 
         private readonly ILiteDbContext context;
 

@@ -63,6 +63,7 @@ function Move-Clock([TimeSpan]$By) { [void](Set-Date -Date ([DateTime]::Now + $B
 
 $failures = @()
 $preferences = 'HKLM:\SOFTWARE\WinFIMLog'
+if ($null -ne (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\WinFIMLog' -Name RegistrySnapshotInterval -ErrorAction SilentlyContinue)) { throw 'A policy sets RegistrySnapshotInterval and would override this test.' }
 $interval = (Get-ItemProperty $preferences -Name RegistrySnapshotInterval -ErrorAction SilentlyContinue).RegistrySnapshotInterval
 $zone = (tzutil.exe /g)
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -94,6 +95,8 @@ finally {
     [TimeZoneInfo]::ClearCachedData()
     [void](Set-Date -Date ($began + $clock.Elapsed).ToLocalTime())
     $timeServices | Start-Service -ErrorAction SilentlyContinue
+    # The service reads the restored settings when it starts.
+    Restart-Service WinFIMLog -ErrorAction SilentlyContinue
     Get-Item $run | ForEach-Object Property | Where-Object { $_ -like "$prefix*" } | ForEach-Object { Remove-ItemProperty $run $_ }
     Remove-Item "$files*" -Force -ErrorAction SilentlyContinue
 }

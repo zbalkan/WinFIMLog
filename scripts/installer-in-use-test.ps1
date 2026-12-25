@@ -18,12 +18,19 @@ function Invoke-Installer([string[]]$Arguments) {
 }
 
 $ready = Join-Path ([IO.Path]::GetTempPath()) "winfimlog-reader-$([Guid]::NewGuid().ToString('N')).txt"
-$reader = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command',
-    "(Get-WinEvent -LogName DeltaZulu-WinFIMLog-Monitor/Operational -MaxEvents 5).Message | Set-Content '$ready'; Start-Sleep 600"
+# Windows loads the texts of a provider as an image resource (0x20) and data file (0x2).
+$script = @"
+Add-Type -Namespace Test -Name Native -MemberDefinition '[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr LoadLibraryExW(string path, IntPtr file, uint flags);'
+if ([Test.Native]::LoadLibraryExW('$library', [IntPtr]::Zero, 0x22) -eq [IntPtr]::Zero) { exit 1 }
+Set-Content '$ready' loaded
+Start-Sleep 600
+"@
+$reader = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-EncodedCommand',
+    ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script)))
 try {
     for ($wait = 0; -not (Test-Path $ready) -and $wait -lt 60; $wait++) { Start-Sleep -Seconds 1 }
-    Start-Sleep -Seconds 1
-    Assert ((Test-Path $ready) -and (Test-InUse $library)) 'another program uses the event provider'
+    Assert (Test-Path $ready) 'another program loaded the event provider'
+    Assert (Test-InUse $library) 'Windows does not let the file be overwritten'
 
     Assert ((Invoke-Installer 'install', '--start') -eq 0) 'the upgrade succeeds'
     Assert ((Get-Service WinFIMLog).Status -in 'Running', 'StartPending') 'the service runs after the upgrade'

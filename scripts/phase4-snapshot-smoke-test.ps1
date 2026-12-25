@@ -27,10 +27,21 @@ function Wait-WinFIMLogEvent([datetime]$after, [int]$id, [scriptblock]$predicate
     throw "Timed out waiting for $description."
 }
 
-# Establish a complete comparison baseline.
-$start = Get-Date
-Restart-Service $ServiceName
-Wait-WinFIMLogEvent $start 7780 { $_.Fields.Message -match 'Completed filesystem baseline' } 'the initial complete filesystem baseline' | Out-Null
+# Establish a complete comparison baseline while a monitored file keeps changing, as on a real host.
+$busyFile = Join-Path $root "winfimlog-busy-$([Guid]::NewGuid()).txt"
+$writer = Start-Job { param($path) while ($true) { Set-Content -LiteralPath $path -Value ([Guid]::NewGuid()); Start-Sleep -Milliseconds 500 } } -ArgumentList $busyFile
+try {
+    $start = Get-Date
+    Restart-Service $ServiceName
+    Wait-WinFIMLogEvent $start 7780 { $_.Fields.Message -match 'Completed filesystem baseline' } 'the initial complete filesystem baseline' | Out-Null
+    $changing = Wait-WinFIMLogEvent $start 7780 { $_.Fields.Message -match 'kept changing' } 'the list of items that kept changing'
+    if ($changing.Fields.Message -notlike "*$busyFile*") { throw "The changing file is not listed: $($changing.Fields.Message)" }
+    Write-Host $changing.Fields.Message
+}
+finally {
+    $writer | Stop-Job -PassThru | Remove-Job -Force
+    Remove-Item -LiteralPath $busyFile -Force -ErrorAction SilentlyContinue
+}
 
 # A persistent change made while stopped must be found by the startup snapshot.
 Stop-Service $ServiceName

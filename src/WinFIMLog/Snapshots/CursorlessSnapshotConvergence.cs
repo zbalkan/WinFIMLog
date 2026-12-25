@@ -4,40 +4,74 @@ using System.Linq;
 
 namespace WinFIMLog.Snapshots
 {
-    public sealed class SnapshotUnstableException(string message) : Exception(message)
-    { }
+    /// <param name="StillChanging">Paths that differed at every check. Their last observation is a member.</param>
+    internal sealed record SnapshotObservation(IReadOnlyList<BaselineMember> Members, IReadOnlyList<string> StillChanging);
 
     internal static class CursorlessSnapshotConvergence
     {
-        internal static (IReadOnlyList<BaselineMember> Members, int Passes) Capture(
-            Func<IReadOnlyList<BaselineMember>> capture, int maximumPasses = 3)
+        internal const int Passes = 2;
+        private const int Rechecks = 3;
+
+        /// <summary>Scans everything twice and then checks only the items that differed.</summary>
+        /// <remarks>
+        /// A scan can take longer than the time between two changes on a running host, so two scans may
+        /// never be equal as a whole. An item that keeps changing is stored as it was last seen. It is
+        /// compared like any other, so constant changes cannot hide it.
+        /// </remarks>
+        /// <param name="observe">Observes one path, or returns null if nothing is there.</param>
+        /// <param name="wait">Waits between the checks.</param>
+        internal static SnapshotObservation Capture(Func<IReadOnlyList<BaselineMember>> capture,
+            Func<string, BaselineMember?> observe, Action wait)
         {
-            ArgumentOutOfRangeException.ThrowIfLessThan(maximumPasses, 2);
-            var previous = capture();
-            for (var pass = 2; pass <= maximumPasses; pass++)
+            var first = ByIdentity(capture());
+            var latest = ByIdentity(capture());
+            var differing = first.Values.Concat(latest.Values)
+                .DistinctBy(x => x.Identity, StringComparer.OrdinalIgnoreCase)
+                .Where(x => !SameEvidence(first.GetValueOrDefault(x.Identity), latest.GetValueOrDefault(x.Identity)))
+                .ToDictionary(x => x.Identity, x => x.Path, StringComparer.OrdinalIgnoreCase);
+
+            for (var check = 1; check <= Rechecks && differing.Count > 0; check++)
             {
-                var current = capture();
-                if (Equivalent(previous, current))
+                if (check > 1)
                 {
-                    return (current, pass);
+                    wait();
                 }
 
-                previous = current;
+                foreach (var (identity, path) in differing.ToArray())
+                {
+                    var current = observe(path);
+                    if (SameEvidence(latest.GetValueOrDefault(identity), current))
+                    {
+                        differing.Remove(identity);
+                    }
+
+                    if (current is null)
+                    {
+                        latest.Remove(identity);
+                    }
+                    else
+                    {
+                        latest[identity] = current;
+                    }
+                }
             }
-            throw new SnapshotUnstableException(
-                $"Filesystem observations did not converge within {maximumPasses} passes.");
+
+            return new SnapshotObservation([.. latest.Values], [.. differing.Values]);
         }
 
-        private static bool Equivalent(IReadOnlyList<BaselineMember> left, IReadOnlyList<BaselineMember> right)
+        // Overlapping monitored folders list the same item more than once.
+        private static Dictionary<string, BaselineMember> ByIdentity(IReadOnlyList<BaselineMember> members)
         {
-            if (left.Count != right.Count)
+            var result = new Dictionary<string, BaselineMember>(members.Count, StringComparer.OrdinalIgnoreCase);
+            foreach (var member in members)
             {
-                return false;
+                result[member.Identity] = member;
             }
 
-            var before = left.ToDictionary(x => x.Identity, x => x.Fingerprint, StringComparer.OrdinalIgnoreCase);
-            return right.All(item => before.TryGetValue(item.Identity, out var fingerprint) &&
-                string.Equals(fingerprint, item.Fingerprint, StringComparison.Ordinal));
+            return result;
         }
+
+        private static bool SameEvidence(BaselineMember? left, BaselineMember? right) =>
+            string.Equals(left?.Fingerprint, right?.Fingerprint, StringComparison.Ordinal);
     }
 }

@@ -38,6 +38,14 @@ namespace WinFIMLog.Snapshots
             return output;
         }
 
+        /// <summary>Captures one item without its children, or null if it is gone or excluded.</summary>
+        internal BaselineMember? CaptureItem(string path, CancellationToken cancellationToken = default)
+        {
+            var output = new List<BaselineMember>(1);
+            CaptureNode(path, output, new Stack<string>(), cancellationToken);
+            return output.FirstOrDefault();
+        }
+
         internal static string Normalise(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)).ToUpperInvariant();
 
         private static void CaptureAcl(string path, BaselineMember member)

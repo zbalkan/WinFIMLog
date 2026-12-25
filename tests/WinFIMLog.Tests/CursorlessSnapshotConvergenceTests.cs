@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.Snapshots;
 
@@ -7,27 +9,63 @@ namespace WinFIMLog.Tests;
 [TestClass]
 public sealed class CursorlessSnapshotConvergenceTests
 {
+    private readonly List<string> observed = [];
+
     [TestMethod]
-    public void Capture_rejects_a_scope_that_never_converges()
+    public void An_item_that_keeps_changing_does_not_prevent_the_baseline()
     {
-        var pass = 0;
-        Assert.Throws<SnapshotUnstableException>(() => CursorlessSnapshotConvergence.Capture(
-            () => [Member("A", (++pass).ToString())]));
+        var version = 0;
+        var result = Capture([Member("busy", "0"), Member("calm", "x")], [Member("busy", "1"), Member("calm", "x")],
+            path => Member(path, $"new {++version}"));
+
+        Assert.HasCount(2, result.Members);
+        Assert.AreEqual($"new {version}", Hash(result, "busy"), "The last observation is kept.");
+        CollectionAssert.AreEqual(new[] { "busy" }, result.StillChanging.ToArray());
     }
 
     [TestMethod]
-    public void Capture_requires_two_consecutive_equal_observations()
+    public void Only_items_that_differ_are_observed_again()
     {
-        var observations = new Queue<IReadOnlyList<BaselineMember>>();
-        observations.Enqueue([Member("A", "one")]);
-        observations.Enqueue([Member("A", "two")]);
-        observations.Enqueue([Member("A", "two")]);
+        var result = Capture([Member("a", "1"), Member("b", "1")], [Member("a", "2"), Member("b", "1")],
+            path => Member(path, "2"));
 
-        var result = CursorlessSnapshotConvergence.Capture(observations.Dequeue);
-
-        Assert.AreEqual(3, result.Passes);
-        Assert.AreEqual("two", result.Members[0].ContentHash);
+        CollectionAssert.AreEqual(new[] { "a" }, observed);
+        Assert.AreEqual("2", Hash(result, "a"));
+        Assert.IsEmpty(result.StillChanging);
     }
+
+    [TestMethod]
+    public void An_item_that_one_scan_missed_is_kept_only_if_it_exists()
+    {
+        var result = Capture([Member("moved", "1"), Member("deleted", "1")], [Member("added", "1")],
+            path => path == "deleted" ? null : Member(path, "1"));
+
+        CollectionAssert.AreEquivalent(new[] { "moved", "added" }, result.Members.Select(x => x.Identity).ToArray());
+        Assert.IsEmpty(result.StillChanging);
+    }
+
+    [TestMethod]
+    public void Overlapping_folders_give_one_member_per_item()
+    {
+        var result = Capture([Member("a", "1"), Member("A", "1")], [Member("a", "1"), Member("A", "1")],
+            path => Member(path, "1"));
+
+        Assert.HasCount(1, result.Members);
+    }
+
+    private SnapshotObservation Capture(IReadOnlyList<BaselineMember> first, IReadOnlyList<BaselineMember> second,
+        Func<string, BaselineMember?> observe)
+    {
+        var scans = new Queue<IReadOnlyList<BaselineMember>>([first, second]);
+        return CursorlessSnapshotConvergence.Capture(scans.Dequeue, path =>
+        {
+            observed.Add(path);
+            return observe(path);
+        }, () => { });
+    }
+
+    private static string? Hash(SnapshotObservation result, string identity) =>
+        result.Members.Single(x => x.Identity == identity).ContentHash;
 
     private static BaselineMember Member(string identity, string hash) => new()
     {

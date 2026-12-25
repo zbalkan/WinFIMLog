@@ -20,9 +20,9 @@ best-effort attribution. The following limitations remain explicit.
 * A failed or interrupted snapshot is retained as `Building` or `Invalid` and
   is never completeness evidence. Detection is delayed until a later successful
   snapshot.
-* Cursorless filesystem capture proves consecutive agreement, not a transactional
-  point-in-time volume image. A scope that continues changing is rejected and
-  retried rather than published as complete.
+* Cursorless filesystem capture proves agreement for each item, not a transactional
+  point-in-time volume image. An item that keeps changing is stored as last seen, so the
+  next baseline usually reports it as changed.
 * Windows can send attribute and size notifications when an unchanged system file is first opened.
   WinFIMLog leaves them out if the NTFS change time shows that the file did not change recently.
   A program that sets this time back through a low-level call can hide an attribute change from

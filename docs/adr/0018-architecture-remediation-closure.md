@@ -25,8 +25,8 @@ The remediation program is complete. The resulting architecture has these bounda
    publication are independent and bounded. Failed or overdue scans are observable.
 6. Latest-state projections, delivered outbox rows and complete baseline generations
    have separate retention ownership.
-7. Cursorless filesystem baselines complete only after two consecutive observations
-   agree. A non-convergent scan is invalid and retried.
+7. Cursorless filesystem baselines require two observations of each item to agree. An
+   item that keeps changing is stored as last seen and listed.
 8. HKCU baselines record the concrete loaded-SID root manifest. Hive-set changes start
    a new lineage instead of reporting unload as mass deletion.
 9. Baseline validity and applicability are separate: failed scans are `Invalid`, while

@@ -16,21 +16,23 @@ namespace WinFIMLog.Jobs
         internal const ulong CreateKeyKeyword = 0x1000;
         internal const int CreateKeyEvent = 1;
 
-        // REG_CREATED_NEW_KEY
-        private const long CreatedNewKey = 1;
+        // REG_OPENED_EXISTING_KEY
+        private const long OpenedExistingKey = 2;
 
         // One entry per thread, and the kernel event that follows removes it.
-        private readonly Dictionary<int, (string Name, bool Created)> _results = [];
+        private readonly Dictionary<int, (string Name, double At, bool CreatedNothing)> _results = [];
 
-        internal void Record(int threadId, string name, long status, long disposition) =>
-            _results[threadId] = (name, status == 0 && disposition == CreatedNewKey);
+        /// <param name="at">Time of the result, in milliseconds since the session started.</param>
+        internal void Record(int threadId, string name, double at, long status, long disposition) =>
+            _results[threadId] = (name, at, (int)status < 0 || disposition == OpenedExistingKey);
 
-        /// <summary>
-        /// Whether the call is known to have left no new key. Without a matching result this is false,
-        /// so a creation is never dropped for lack of evidence.
-        /// </summary>
-        internal bool CreatedNothing(int threadId, string name) =>
-            _results.Remove(threadId, out var result) && !result.Created &&
+        /// <summary>Whether the call is known to have left no new key.</summary>
+        /// <remarks>
+        /// Without a clear result of this very call this is false, so a creation is never dropped for
+        /// lack of evidence. A result from before the call belongs to a call whose event was lost.
+        /// </remarks>
+        internal bool CreatedNothing(int threadId, string name, double callStartedAt) =>
+            _results.Remove(threadId, out var result) && result.CreatedNothing && result.At >= callStartedAt &&
             string.Equals(result.Name, name, StringComparison.OrdinalIgnoreCase);
     }
 }

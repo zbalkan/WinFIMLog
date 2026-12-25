@@ -100,9 +100,18 @@ try {
     Write-Host "Events before the upgrades: $($recorded.Count), lost: $($lost.Count)"
     Assert ($recorded.Count -gt 0 -and $lost.Count -eq 0) 'the upgrades keep all recorded events'
 
+    # The events are evidence, so they stay unless their removal is requested.
+    Assert ((Invoke-Installer 'uninstall') -eq 0) 'the uninstall without options succeeds'
+    Assert ($output -match '--remove-events') 'the uninstall says where the events are'
+    Assert ((Invoke-Installer 'install', '--start') -eq 0) 'the new installation succeeds'
+    $now = [Collections.Generic.HashSet[string]]::new([string[]]@(Get-RecordedEvent))
+    $lost = @($recorded | Where-Object { -not $now.Contains($_) })
+    Write-Host "Events before the uninstall: $($recorded.Count), lost: $($lost.Count)"
+    Assert ($lost.Count -eq 0) 'an uninstall keeps all recorded events'
+
     # The installed program also removes its own file, which is in use too.
     $Executable = Join-Path $directory (Split-Path $Executable -Leaf)
-    Assert ((Invoke-Installer 'uninstall', '--remove-files') -eq 0) 'the uninstall succeeds'
+    Assert ((Invoke-Installer 'uninstall', '--remove-files', '--remove-events') -eq 0) 'the uninstall succeeds'
     Assert ($output -match 'Close Event Viewer') 'the uninstall says which programs to close'
     Assert (-not (Get-Service WinFIMLog -ErrorAction SilentlyContinue)) 'the service is removed'
     Assert ((& wevtutil.exe ep) -notcontains 'DeltaZulu-WinFIMLog-Monitor') 'the event provider is removed'

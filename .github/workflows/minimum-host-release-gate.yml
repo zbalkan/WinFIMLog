@@ -64,7 +64,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          ./publish/WinFIMLog.exe uninstall --remove-files
+          ./publish/WinFIMLog.exe uninstall --remove-files --remove-events
           if ($LASTEXITCODE) { throw "Uninstall failed: $LASTEXITCODE" }
           $logs = wevtutil el
           if ($LASTEXITCODE) { throw "Could not list the event logs: $LASTEXITCODE" }

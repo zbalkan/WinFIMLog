@@ -277,10 +277,12 @@ Run the self-installer from an elevated PowerShell prompt to stop and delete the
 .\publish\win-x64\WinFIMLog.exe uninstall
 ```
 
+The recorded events remain in `%SystemRoot%\System32\winevt\Logs\DeltaZulu-WinFIMLog-Monitor%4Operational.evtx`, and a new installation continues the same log. Add `--remove-events` to delete them as well.
+
 Add `--remove-files` to remove the installed application directory as well. If another program, such as Event Viewer, still uses one of the files, Windows deletes the rest at the next restart.
 
 ```powershell
-.\publish\win-x64\WinFIMLog.exe uninstall --remove-files
+.\publish\win-x64\WinFIMLog.exe uninstall --remove-files --remove-events
 ```
 
 ## Development

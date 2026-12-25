@@ -6,7 +6,8 @@ namespace WinFIMLog.FIM
     {
         private string entity = string.Empty;
 
-        public string ACLs { get; set; }
+        /// <summary>ACL evidence, or null when it could not be read, for example after a key was deleted.</summary>
+        public string? ACLs { get; set; }
 
         /// <summary>ACL evidence from the previously projected state, when available.</summary>
         public string PreviousACL { get; set; } = string.Empty;
@@ -47,7 +48,7 @@ namespace WinFIMLog.FIM
         /// </remarks>
         public string NormalizedEntity { get; set; } = string.Empty;
 
-        public string Id { get; set; }
+        public string Id { get; set; } = string.Empty;
 
         /// <summary>Full path of the process executable, or null when Windows does not disclose it.</summary>
         public string? Image { get; set; }
@@ -59,7 +60,7 @@ namespace WinFIMLog.FIM
         /// <summary>Canonical identity of the effective monitoring scope.</summary>
         public string ScopeHash { get; set; } = string.Empty;
 
-        public string SourceComputer { get; set; }
+        public string SourceComputer { get; set; } = string.Empty;
         public string? Username { get; set; }
 
         public string? UserSID { get; set; }

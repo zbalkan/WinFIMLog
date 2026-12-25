@@ -39,11 +39,11 @@ namespace WinFIMLog.FIM
         /// <summary>Machine-readable reason why live registry metadata is incomplete.</summary>
         public string? EvidenceMissingReason { get; set; }
 
-        public string EventName { get; set; }
+        public string EventName { get; set; } = string.Empty;
 
-        public string Hive { get; set; }
+        public string Hive { get; set; } = string.Empty;
 
-        public string KeyName { get; set; }
+        public string KeyName { get; set; } = string.Empty;
 
         public string? ValueData { get; set; }
 

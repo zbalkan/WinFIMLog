@@ -90,6 +90,10 @@ as a deletion plus a creation. ACL-only notifications are findings when the capt
 ACL differs and carry both current and previously projected ACL evidence when the
 local projection is enabled.
 
+A registry key is reported as created only when it is new. Programs use the same Windows call to
+open an existing key, and that call can also be refused. Neither changes the registry, so neither is
+a finding. If Windows does not say what the call did, the event is kept.
+
 `ReadDirectoryChangesW`-style notifications are namespace notifications, not a
 signal that the application which made the change has closed its handle. The live
 pipeline therefore uses a bounded 75 ms normalization window to fold redundant

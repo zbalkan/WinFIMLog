@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Microsoft.Diagnostics.Tracing.Session;
@@ -141,7 +143,16 @@ namespace WinFIMLog.Jobs
 
                 kernel.RegistryKCBCreate += UpdateCache;
                 kernel.RegistryKCBDelete += DeleteCache;
-                kernel.RegistryCreate += ProcessEvent;
+                var results = new RegistryCreateResults();
+                AddCreateResults(session, results);
+                kernel.RegistryCreate += data =>
+                {
+                    if (!results.CreatedNothing(data.ThreadID, data.KeyName,
+                            data.TimeStampRelativeMSec - data.ElapsedTimeMSec))
+                    {
+                        ProcessEvent(data);
+                    }
+                };
                 kernel.RegistryDelete += ProcessEvent;
                 kernel.RegistrySetValue += ProcessEvent;
                 kernel.RegistryDeleteValue += ProcessEvent;
@@ -152,6 +163,31 @@ namespace WinFIMLog.Jobs
             {
                 session.Dispose();
                 throw;
+            }
+        }
+
+        private void AddCreateResults(TraceEventSession session, RegistryCreateResults results)
+        {
+            try
+            {
+                session.EnableProvider(RegistryCreateResults.Provider, TraceEventLevel.Verbose,
+                    RegistryCreateResults.CreateKeyKeyword);
+                session.Source.Dynamic.All += data =>
+                {
+                    if (data.ProviderGuid == RegistryCreateResults.Provider &&
+                        (int)data.ID == RegistryCreateResults.CreateKeyEvent)
+                    {
+                        results.Record(data.ThreadID, data.PayloadByName("RelativeName") as string ?? string.Empty,
+                            data.TimeStampRelativeMSec,
+                            Convert.ToInt64(data.PayloadByName("Status"), CultureInfo.InvariantCulture),
+                            Convert.ToInt64(data.PayloadByName("Disposition"), CultureInfo.InvariantCulture));
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                // Too many findings are better than none.
+                _logger.LogWarning(ex, "Opening an existing registry key can be reported as creating it.");
             }
         }
 

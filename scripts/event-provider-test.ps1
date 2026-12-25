@@ -36,7 +36,7 @@ function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { thr
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
 $createdRun = $false
-$marker = $byThis = $byChild = $series = $ended = $task = $createdKey = $created = $linkPath = $linked = $null
+$marker = $byThis = $byChild = $series = $ended = $task = $createdKey = $created = $linkPath = $newClass = $null
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -115,6 +115,8 @@ try {
         Start-Sleep -Seconds 5
         $complete = -not ($expected | Where-Object { $_ -notin $found })
         $found = @(Get-WinFIMLogEvent -StartTime $unchangedAt -Id 7786, 7787, 7788 |
+            # reg.exe really writes an empty default value whenever it adds a key without a value.
+            Where-Object { -not ($_.Id -eq 7787 -and $_.Fields.ProcessName -eq 'reg') } |
             Where-Object { $_.Fields.TargetObject -like "*$createdKey*" -or ($_.Fields.TargetObject -eq $schannel -and $_.Fields.ProcessName -eq 'reg') } |
             ForEach-Object { "$($_.Id) $($_.Fields.TargetObject)" } | Sort-Object)
     } while (-not $complete -and (Get-Date) -lt $deadline)
@@ -124,6 +126,7 @@ try {
     # Windows reports a changed value under the real path of its key. The key must also be found when
     # the configured path contains a registry link, and be reported under the configured path.
     $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if (-not (Test-Path 'HKCU:\Software\Classes\mscfile')) { $newClass = 'HKCU:\Software\Classes\mscfile' }
     $linked = [ordered]@{
         $schannel = 'the current control set'
         "HKU\$userSid\Software\Classes\mscfile\shell\open\command" = 'the classes of a user'
@@ -292,7 +295,7 @@ finally {
     # Another program may have used the key in the meantime.
     $key = Get-Item $run -ErrorAction SilentlyContinue
     $byThis, $byChild | Where-Object { $_ } | Remove-Item -Force -ErrorAction SilentlyContinue
-    if ($linked) { & reg.exe delete 'HKCU\Software\Classes\mscfile' /f 2>&1 | Out-Null }
+    if ($newClass) { Remove-Item $newClass -Recurse -Force -ErrorAction SilentlyContinue }
     if ($linkPath) { & reg.exe delete $linkPath /f 2>&1 | Out-Null }
     if ($createdKey) { Remove-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\$createdKey" -Recurse -Force -ErrorAction SilentlyContinue }
     if ($task) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }

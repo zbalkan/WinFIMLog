@@ -20,6 +20,7 @@ public sealed class RegistryLinksTests
     [TestMethod]
     [DataRow(@"HKEY_LOCAL_MACHINE\SYSTEM\ControlSet002\Control\Lsa")]
     [DataRow(@"HKEY_LOCAL_MACHINE\SYSTEM\ControlSet0011\Control")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SYSTEM\ControlSet01\Control")]
     [DataRow(@"HKEY_LOCAL_MACHINE\SYSTEM\ControlSetX\Control")]
     [DataRow(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa")]
     [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Some_Classes\Example")]
@@ -28,6 +29,17 @@ public sealed class RegistryLinksTests
     [DataRow("")]
     public void Any_other_path_is_unchanged(string path) =>
         Assert.AreEqual(path, RegistryLinks.ToCommonPath(path, 1));
+
+    [TestMethod]
+    public void Only_the_selected_control_set_is_the_current_one()
+    {
+        const string first = @"HKEY_LOCAL_MACHINE\SYSTEM\ControlSet001\Control";
+        const string second = @"HKEY_LOCAL_MACHINE\SYSTEM\ControlSet002\Control";
+
+        Assert.AreEqual(first, RegistryLinks.ToCommonPath(first, 2));
+        Assert.AreEqual(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control", RegistryLinks.ToCommonPath(second, 2));
+        Assert.AreEqual(first, RegistryLinks.ToCommonPath(first, 0));
+    }
 
     [TestMethod]
     public void The_scope_matches_a_key_by_its_real_path()

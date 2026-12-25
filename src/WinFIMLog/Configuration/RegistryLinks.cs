@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Microsoft.Win32;
 
 namespace WinFIMLog.Configuration
@@ -27,8 +28,10 @@ namespace WinFIMLog.Configuration
             if (path.StartsWith(ControlSetPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 var end = SegmentEnd(path, ControlSetPrefix.Length);
-                return selectedControlSet > 0 && int.TryParse(path.AsSpan(ControlSetPrefix.Length, end - ControlSetPrefix.Length),
-                        System.Globalization.NumberStyles.None, null, out var number) && number == selectedControlSet
+                Span<char> selected = stackalloc char[11];
+                return selectedControlSet > 0 &&
+                    selectedControlSet.TryFormat(selected, out var length, "D3", CultureInfo.InvariantCulture) &&
+                    path.AsSpan(ControlSetPrefix.Length, end - ControlSetPrefix.Length).SequenceEqual(selected[..length])
                     ? string.Concat(CurrentControlSet, path.AsSpan(end))
                     : path;
             }

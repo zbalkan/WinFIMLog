@@ -17,7 +17,7 @@ if (($writers -join ',') -ne (($serviceSid, 'SY' | Sort-Object) -join ',')) { th
 
 $heartbeat = Get-WinFIMLogEvent -Id 7790 -MaxEvents 1
 if (-not $heartbeat) { throw 'No heartbeat was found.' }
-if ($heartbeat.Version -ne 1) { throw "The heartbeat has event version $($heartbeat.Version) instead of 1." }
+if ($heartbeat.Version -ne 2) { throw "The heartbeat has event version $($heartbeat.Version) instead of 2." }
 foreach ($field in 'RecordId','ScopeHash','QueueDepth','OldestItemAgeMs','Accepted','Processed','Dropped','EnrichmentFailures','EventOutboxPending') {
     if (-not $heartbeat.Fields[$field]) { throw "Heartbeat field '$field' is absent." }
 }

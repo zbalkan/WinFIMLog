@@ -36,7 +36,7 @@ function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { thr
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
 $createdRun = $false
-$marker = $byThis = $byChild = $series = $ended = $task = $createdKey = $created = $null
+$marker = $byThis = $byChild = $series = $ended = $task = $createdKey = $created = $linkPath = $null
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -86,6 +86,40 @@ try {
     } while (-not $complete -and (Get-Date) -lt $deadline)
     Write-Host "Created keys: $($created -join '; ')"
     Assert (($created -join '|') -eq ($expected -join '|')) 'each new key is reported once and an existing key is not reported as created'
+
+    # Calls that change nothing must not become findings: opening a key through a registry link such as
+    # CurrentControlSet, a refused deletion, deleting a missing value, and tagging an open handle.
+    Add-Type -Namespace WinFIMLogTest -Name RegistryCalls -MemberDefinition @'
+[DllImport("advapi32", CharSet = CharSet.Unicode)] public static extern int RegDeleteKeyW(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string name);
+[DllImport("advapi32", CharSet = CharSet.Unicode)] public static extern int RegDeleteValueW(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, string name);
+[DllImport("ntdll")] public static extern int NtSetInformationKey(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, int kind, ref int data, int length);
+'@
+    $unchangedAt = Get-Date
+    $schannel = 'HKLM\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL'
+    $linkPath = "$schannel\$createdKey"
+    foreach ($repeat in 1..3) { & reg.exe add $schannel /f | Out-Null }
+    & reg.exe add $linkPath /f | Out-Null
+    $open = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($regPath.Substring(5), $true)
+    try {
+        $tag = 0
+        Assert ([WinFIMLogTest.RegistryCalls]::NtSetInformationKey($open.Handle, 5, [ref]$tag, 4) -eq 0) 'an open handle can be tagged'
+        Assert ([WinFIMLogTest.RegistryCalls]::RegDeleteKeyW($open.Handle, 'outer') -ne 0) 'Windows refuses to delete a key that has subkeys'
+        Assert ([WinFIMLogTest.RegistryCalls]::RegDeleteValueW($open.Handle, 'missing') -ne 0) 'a missing value cannot be deleted'
+        Assert ([WinFIMLogTest.RegistryCalls]::RegDeleteValueW($open.Handle, $createdKey) -eq 0) 'an existing value can be deleted'
+    }
+    finally { $open.Dispose() }
+    $expected = "7786 $linkPath", "7788 $regPath\$createdKey"
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $found = @()
+    do {
+        Start-Sleep -Seconds 5
+        $complete = -not ($expected | Where-Object { $_ -notin $found })
+        $found = @(Get-WinFIMLogEvent -StartTime $unchangedAt -Id 7786, 7787, 7788 |
+            Where-Object { $_.Fields.TargetObject -like "*$createdKey*" -or ($_.Fields.TargetObject -eq $schannel -and $_.Fields.ProcessName -eq 'reg') } |
+            ForEach-Object { "$($_.Id) $($_.Fields.TargetObject)" } | Sort-Object)
+    } while (-not $complete -and (Get-Date) -lt $deadline)
+    Write-Host "Registry findings: $($found -join '; ')"
+    Assert (($found -join '|') -eq ($expected -join '|')) 'only calls that changed the registry are reported'
 
     # A file change must name who made it: a running program completely, and a program that has
     # already ended at least by name.
@@ -229,6 +263,7 @@ finally {
     # Another program may have used the key in the meantime.
     $key = Get-Item $run -ErrorAction SilentlyContinue
     $byThis, $byChild | Where-Object { $_ } | Remove-Item -Force -ErrorAction SilentlyContinue
+    if ($linkPath) { & reg.exe delete $linkPath /f 2>&1 | Out-Null }
     if ($createdKey) { Remove-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\$createdKey" -Recurse -Force -ErrorAction SilentlyContinue }
     if ($task) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }
     if ($ended) { Remove-Item (Join-Path $env:SystemRoot "System32\$ended-*.txt") -Force -ErrorAction SilentlyContinue }

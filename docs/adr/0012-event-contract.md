@@ -66,10 +66,11 @@ monitored data cannot forge lines or shift fields. A value above 4096 characters
 with `... [truncated, original length N]`; the outbox keeps the complete value until its retention
 expires.
 
-`Details` of a registry finding is the data that the call wrote, with variables such as `%TEMP%` left
-as they are. Windows delivers up to 2048 bytes of it with the event. The rest is read from the
-registry afterwards and can already be newer. `EvidenceStatus` is then `Partial`, and
-`EvidenceMissingReason` is one of:
+When a registry finding reports a written value, `Details` is the data that the call wrote, with
+variables such as `%TEMP%` left as they are. Windows delivers up to 2048 bytes of it with the event.
+Anything missing is read from the registry afterwards and can already be newer. `EvidenceStatus` is
+then `Partial`, and `EvidenceMissingReason` gives one of these reasons. Other reasons concern other
+evidence, such as the ACL.
 
 | Reason | Meaning |
 |---|---|

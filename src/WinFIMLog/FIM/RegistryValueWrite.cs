@@ -27,6 +27,7 @@ namespace WinFIMLog.FIM
             _ => RegistryChange.FormatBinaryValue(Data)
         };
 
-        private static string WithoutTerminator(string text) => text.EndsWith('\0') ? text[..^1] : text;
+        // A NUL at the end of incomplete data belongs to the text, because the terminator comes later.
+        private string WithoutTerminator(string text) => IsComplete && text.EndsWith('\0') ? text[..^1] : text;
     }
 }

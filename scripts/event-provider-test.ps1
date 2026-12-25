@@ -144,7 +144,7 @@ try {
     do {
         Start-Sleep -Seconds 5
         $complete = $found.Count -ge $expected.Count
-        $found = @(Get-WinFIMLogEvent -StartTime $writtenAt -Id 7787 | Where-Object { $_.Fields.ValueName -like 'written-*' } |
+        $found = @(Get-WinFIMLogEvent -StartTime $writtenAt -Id 7787 | Where-Object { $_.Fields.TargetObject -like "$regPath\written-*" -or $_.Fields.TargetObject -like "$regPath\removed\*" } |
             ForEach-Object { "$($_.Fields.ValueName)=$($_.Fields.Details)" } | Sort-Object)
     } while (-not $complete -and (Get-Date) -lt $deadline)
     Write-Host "Written values that differ: $(Compare-Object $expected $found | ForEach-Object { "$($_.InputObject) $($_.SideIndicator)" })"

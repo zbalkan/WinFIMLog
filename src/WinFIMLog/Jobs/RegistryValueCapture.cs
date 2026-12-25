@@ -12,9 +12,6 @@ namespace WinFIMLog.Jobs
     /// </remarks>
     internal static unsafe partial class RegistryValueCapture
     {
-        // The provider sends no more than this for one value.
-        internal const int MaximumLength = 2048;
-
         private const uint CaptureWrittenData = 2;
         private const uint EnableProvider = 1;
         private const byte Verbose = 5;

@@ -10,6 +10,8 @@ namespace WinFIMLog.FIM
 {
     public partial class RegistryChange : Change
     {
+        private const string EndUnknown = "ValueDataEndUnknown";
+
         internal RegistryChange()
         { }
 
@@ -31,7 +33,7 @@ namespace WinFIMLog.FIM
 
             var hive = ParseHive(fullName);
             Hive = Enum.GetName(hive) ?? string.Empty;
-            if (written is { IsComplete: true })
+            if (written is { IsComplete: true } or { Data.Length: > 0 })
             {
                 ValueData = written.ToText();
             }
@@ -109,7 +111,7 @@ namespace WinFIMLog.FIM
                 using var key = baseKey.OpenSubKey(StripFullName(fullName, ValueName ?? string.Empty), false);
                 if (key is null)
                 {
-                    MarkEvidenceUnavailable("KeyNotAvailable");
+                    MarkEvidenceUnavailable(MissingEnd(written) ?? "KeyNotAvailable");
                     return;
                 }
 
@@ -131,7 +133,7 @@ namespace WinFIMLog.FIM
             }
             catch (Exception exception)
             {
-                MarkEvidenceUnavailable(exception.GetType().Name);
+                MarkEvidenceUnavailable(MissingEnd(written) ?? exception.GetType().Name);
             }
         }
 
@@ -153,8 +155,11 @@ namespace WinFIMLog.FIM
             var beginning = written.ToText();
             var continues = current?.StartsWith(beginning, StringComparison.Ordinal) == true;
             ValueData = continues ? current : beginning;
-            MarkEvidencePartial(continues ? "ValueDataEndReadLater" : "ValueDataEndUnknown");
+            MarkEvidencePartial(continues ? "ValueDataEndReadLater" : EndUnknown);
         }
+
+        private static string? MissingEnd(RegistryValueWrite? written) =>
+            written is { IsComplete: false, Data.Length: > 0 } ? EndUnknown : null;
 
         private string? ExtractValueData(RegistryKey key)
         {

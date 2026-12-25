@@ -45,5 +45,13 @@ public sealed class RegistryValueWriteTests
         Assert.AreEqual("beginning", write.ToText());
     }
 
+    [TestMethod]
+    public void A_nul_at_the_end_of_incomplete_text_is_not_its_terminator()
+    {
+        var write = new RegistryValueWrite((int)RegistryValueKind.String, 5000, Encoding.Unicode.GetBytes("beginning\0"));
+
+        Assert.AreEqual("beginning\0", write.ToText());
+    }
+
     private static RegistryValueWrite Write(RegistryValueKind kind, byte[] data) => new((int)kind, data.Length, data);
 }

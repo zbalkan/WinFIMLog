@@ -30,6 +30,7 @@ namespace WinFIMLog.Jobs
 
         private const int SessionBufferSizeMegabytes = 64;
 
+        // The rundown session needs only the registry part.
         private const NtKeywords TraceFlags = NtKeywords.Registry;
 
         private static readonly TimeSpan RundownStartTimeout = TimeSpan.FromSeconds(5);
@@ -38,6 +39,8 @@ namespace WinFIMLog.Jobs
 
         private readonly IHealthReporter _health;
         private readonly RegistryKcbCache _keyCache = new();
+        // Each session lists the running processes again.
+        private volatile ProcessTracker _processes = new();
         private readonly ILogger _logger;
 
         private readonly IBuffer<RegistryChange> _messageStore;
@@ -137,11 +140,13 @@ namespace WinFIMLog.Jobs
 
             try
             {
-                session.EnableKernelProvider(TraceFlags);
+                session.EnableKernelProvider(TraceFlags | NtKeywords.Process);
                 var kernel = new KernelTraceEventParser(
                     session.Source,
                     KernelTraceEventParser.ParserTrackingOptions.None);
 
+                _processes = new ProcessTracker();
+                _processes.Follow(kernel);
                 kernel.RegistryKCBCreate += UpdateCache;
                 kernel.RegistryKCBDelete += DeleteCache;
                 var results = new RegistryCallResults();
@@ -378,7 +383,7 @@ namespace WinFIMLog.Jobs
                 if (IsMonitoredEvent(configuration, keyName, ev.ProcessID))
                 {
                     Debug.WriteLine($"Processing event: {ev.EventName} for {keyName}");
-                    var change = new RegistryChange(ev, keyName, written)
+                    var change = new RegistryChange(ev, keyName, written, _processes)
                     {
                         ScopeHash = configuration.ScopeHash
                     };
@@ -401,6 +406,7 @@ namespace WinFIMLog.Jobs
                 // Loss can include a KCB delete. Discard potentially stale handle bindings;
                 // the snapshot requested below is the authoritative recovery path.
                 _keyCache.Clear();
+                _processes.EventsLost();
                 try
                 {
                     SeedKeyCache(cancellationToken);

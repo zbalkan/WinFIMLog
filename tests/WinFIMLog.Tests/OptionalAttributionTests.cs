@@ -73,6 +73,21 @@ public sealed class OptionalAttributionTests
     }
 
     [TestMethod]
+    public void Lost_events_make_known_processes_uncertain_until_they_are_seen_starting()
+    {
+        var store = new ProcessInstanceStore();
+        store.Record(new ProcessInstanceEvidence(321, "first", Started));
+
+        store.MarkUncertain();
+
+        Assert.IsTrue(store.TryResolve(321, Started.AddSeconds(1), out var process));
+        Assert.IsTrue(process.Uncertain);
+        store.Record(new ProcessInstanceEvidence(321, "second", Started.AddSeconds(2)));
+        Assert.IsTrue(store.TryResolve(321, Started.AddSeconds(3), out process));
+        Assert.IsFalse(process.Uncertain);
+    }
+
+    [TestMethod]
     public void Reused_process_id_is_not_attributed_to_the_wrong_process()
     {
         var store = new ProcessInstanceStore();
@@ -161,7 +176,7 @@ public sealed class OptionalAttributionTests
     [DataRow(@"C:\reg\cmd.exe", "reg", false)]
     [DataRow(@"C:\Windows\System32\cmd.exe", "", false)]
     public void Image_of_a_reused_process_id_is_not_attributed(string path, string processName, bool expected) =>
-        Assert.AreEqual(expected, Jobs.FileSystemEventAttributionMonitor.IsImageOf(path, processName));
+        Assert.AreEqual(expected, Jobs.ProcessTracker.IsImageOf(path, processName));
 
     [TestMethod]
     public void Security_event_id_is_stable_and_differs_after_the_log_was_cleared()

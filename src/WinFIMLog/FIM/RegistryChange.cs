@@ -1,9 +1,9 @@
 using System;
-using System.Diagnostics;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Microsoft.Win32;
 using NUlid;
 using WinFIMLog.IO.Security;
+using WinFIMLog.Jobs;
 using WinFIMLog.Utils;
 
 namespace WinFIMLog.FIM
@@ -16,13 +16,13 @@ namespace WinFIMLog.FIM
         { }
 
         /// <param name="written">What the call wrote, or null when that is unknown or nothing was written.</param>
-        internal RegistryChange(RegistryTraceData data, string fullName, RegistryValueWrite? written)
+        internal RegistryChange(RegistryTraceData data, string fullName, RegistryValueWrite? written,
+            ProcessTracker processes)
         {
             Id = Ulid.NewUlid().ToString();
             EventName = data.OpcodeName;
             IsValueWrite = (int)data.Opcode == (int)RegistryEventCategory.SetValue;
             ProcessID = data.ProcessID;
-            ProcessName = data.ProcessName;
             ValueName = data.ValueName ?? string.Empty;
             ConfigChangeType = ConfigChangeType.Registry;
             SourceComputer = Environment.MachineName;
@@ -39,7 +39,7 @@ namespace WinFIMLog.FIM
             }
 
             CaptureEvidence(hive, fullName, written);
-            CaptureAttribution(data);
+            CaptureAttribution(data, processes);
         }
 
         /// <summary>Availability of optional live registry metadata for this already observed ETW event.</summary>
@@ -83,24 +83,19 @@ namespace WinFIMLog.FIM
             _ => ChangeCategory.Changed
         };
 
-        private void CaptureAttribution(RegistryTraceData data)
+        private void CaptureAttribution(RegistryTraceData data, ProcessTracker processes)
         {
-            var attribution = ProcessAttribution.Resolve(data.ProcessID, data.ProcessName, processId =>
-            {
-                using var process = Process.GetProcessById(processId);
-                Image = NativeMethods.GetProcessImagePath(processId);
-                var userInfo = SidUserInfoCache.Get(process);
-                return (process.ProcessName, userInfo.Username, userInfo.SID);
-            });
-            AttributionStatus = attribution.Status;
-            AttributionMethod = "RegistryETWPostEventPid";
-            AttributionConfidence = attribution.Status == AttributionStatus.Attributed ? "Low" : "None";
-            AttributionSourceTimestamp = new DateTimeOffset(data.TimeStamp);
-            AttributionMissingReason = attribution.Status == AttributionStatus.Unavailable
-                ? "ProcessExitedOrAccessDenied" : null;
-            ProcessName = attribution.ProcessName;
-            Username = attribution.Username;
-            UserSID = attribution.UserSid;
+            var timestamp = new DateTimeOffset(data.TimeStamp);
+            var (status, missingReason, process) = processes.Resolve(data.ProcessID, timestamp);
+            AttributionStatus = status;
+            AttributionMethod = ProcessTracker.Method;
+            AttributionConfidence = process is null ? "None" : missingReason is null ? "High" : "Low";
+            AttributionSourceTimestamp = timestamp;
+            AttributionMissingReason = missingReason;
+            ProcessName = process?.ProcessName ?? data.ProcessName;
+            Image = process?.Image;
+            Username = process?.Username;
+            UserSID = process?.UserSid;
         }
 
         private void CaptureEvidence(RegistryHive hive, string fullName, RegistryValueWrite? written)

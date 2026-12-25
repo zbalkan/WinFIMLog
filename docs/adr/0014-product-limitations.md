@@ -59,8 +59,10 @@ best-effort attribution. The following limitations remain explicit.
 
 * Filesystem attribution is best-effort path/time correlation and can select a
   concurrent operation or remain unattributed.
-* Registry attribution resolves a PID after the event. Process exit, PID reuse
-  and access denial can make it unavailable or ambiguous.
+* Registry attribution uses the process starts and ends of its own kernel session.
+  After lost kernel events, the confidence is low for processes that were already
+  known. The image path is missing when a process ended before its start was read, or
+  when Windows denies access to it.
 * Ordinary kernel process attribution is not impersonation-safe and must not be
   interpreted as an authoritative token subject.
 

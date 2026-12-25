@@ -16,6 +16,6 @@ They never advance or complete a Tier 0 baseline, and overlap with a snapshot
 does not suppress the snapshot reconciliation result. Snapshot-first therefore
 does not promise detection of create-delete activity wholly between scans.
 
-Cursorless filesystem scans require two consecutive complete observations to agree.
-A scope that does not converge within the bounded pass limit is invalid and retried.
-Interrupted, unstable or failed scans are never comparison inputs.
+Cursorless filesystem scans observe the scope twice and check items that differed up to
+three more times. Items that keep changing are stored as last seen and do not invalidate the scan.
+Interrupted or failed scans are never comparison inputs.

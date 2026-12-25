@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -16,6 +17,9 @@ namespace WinFIMLog.Snapshots
     /// <summary>Coordinates independent, bounded Tier 0 source schedulers.</summary>
     public sealed class SnapshotService : BackgroundService, ISnapshotCoordinator
     {
+        private const int MaximumListedPaths = 20;
+        private static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(2);
+
         private readonly FileSystemBaselineAvailability fileSystemBaselineAvailability;
         private readonly Channel<SnapshotRequest> fileSystemRequests = BoundedRequests();
         private readonly IHealthReporter health;
@@ -80,11 +84,13 @@ namespace WinFIMLog.Snapshots
                     // serves the disk requests of other programs first.
                     using var background = new BackgroundThreadMode();
                     return CursorlessSnapshotConvergence.Capture(
-                        () => source.Capture(configuration.MonitoredPaths, cancellationToken));
+                        () => source.Capture(configuration.MonitoredPaths, cancellationToken),
+                        path => source.CaptureItem(path, cancellationToken),
+                        () => cancellationToken.WaitHandle.WaitOne(RecheckInterval));
                 }, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                baseline.ConsistencyMethod = "CursorlessConsecutiveAgreement";
-                baseline.ObservationPasses = observation.Passes;
+                baseline.ConsistencyMethod = "CursorlessItemAgreement";
+                baseline.ObservationPasses = CursorlessSnapshotConvergence.Passes;
                 if (tpmEnabled && !tpmIntegrity.TrySeal(baseline, observation.Members, out var tpmReason))
                 {
                     ApplyTpmFallback(baseline, configuration.ScopeHash, tpmReason);
@@ -93,6 +99,13 @@ namespace WinFIMLog.Snapshots
                 fileSystemBaselineAvailability.Refresh(configuration);
                 logger.LogInformation("Completed filesystem baseline {BaselineId} with {ItemCount} members for ScopeHash {ScopeHash}",
                     baseline.Id, baseline.ItemCount, baseline.ScopeHash);
+                if (observation.StillChanging.Count > 0)
+                {
+                    logger.LogInformation("Filesystem baseline {BaselineId} stores {ItemCount} items as last seen because they kept changing: {Paths}",
+                        baseline.Id, observation.StillChanging.Count,
+                        string.Join("; ", observation.StillChanging.Take(MaximumListedPaths)));
+                }
+
                 repository.CompactAfterCompletion(baseline, retention.BaselineGenerations);
                 return true;
             }

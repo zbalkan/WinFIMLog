@@ -147,7 +147,8 @@ namespace WinFIMLog.Jobs
                 AddCreateResults(session, results);
                 kernel.RegistryCreate += data =>
                 {
-                    if (!results.CreatedNothing(data.ThreadID, data.KeyName))
+                    if (!results.CreatedNothing(data.ThreadID, data.KeyName,
+                            data.TimeStampRelativeMSec - data.ElapsedTimeMSec))
                     {
                         ProcessEvent(data);
                     }
@@ -177,6 +178,7 @@ namespace WinFIMLog.Jobs
                         (int)data.ID == RegistryCreateResults.CreateKeyEvent)
                     {
                         results.Record(data.ThreadID, data.PayloadByName("RelativeName") as string ?? string.Empty,
+                            data.TimeStampRelativeMSec,
                             Convert.ToInt64(data.PayloadByName("Status"), CultureInfo.InvariantCulture),
                             Convert.ToInt64(data.PayloadByName("Disposition"), CultureInfo.InvariantCulture));
                     }

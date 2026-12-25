@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using WinFIMLog.Utils;
 
 namespace WinFIMLog
@@ -11,7 +12,7 @@ namespace WinFIMLog
     /// Viewer or PowerShell. The file cannot be overwritten or deleted then, but it can be renamed. The
     /// program keeps the renamed file until it ends.
     /// </remarks>
-    internal static class FilesInUse
+    internal static partial class FilesInUse
     {
         internal const string AsideExtension = ".old";
 
@@ -42,7 +43,7 @@ namespace WinFIMLog
         /// <summary>Deletes the files that an earlier installation had to set aside.</summary>
         internal static void DeleteSetAside(string directory)
         {
-            foreach (var file in Directory.EnumerateFiles(directory, "*" + AsideExtension).ToArray())
+            foreach (var file in Directory.EnumerateFiles(directory, "*" + AsideExtension).Where(IsSetAside).ToArray())
             {
                 _ = TryDelete(file);
             }
@@ -54,9 +55,9 @@ namespace WinFIMLog
         {
             foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).ToArray())
             {
-                if (!TryDelete(file) && !file.EndsWith(AsideExtension, StringComparison.OrdinalIgnoreCase))
+                if (!TryDelete(file))
                 {
-                    DeleteNowOrAtRestart(Rename(file));
+                    DeleteNowOrAtRestart(IsSetAside(file) ? file : Rename(file));
                 }
             }
 
@@ -67,7 +68,14 @@ namespace WinFIMLog
             }
             catch (Exception exception) when (IsInUse(exception))
             {
-                // Windows removes a directory at the restart only if it is empty by then.
+                // Windows removes a directory at the restart only if it is empty by then, so the innermost
+                // directories come first.
+                foreach (var child in Directory.EnumerateDirectories(directory, "*", SearchOption.AllDirectories)
+                    .OrderByDescending(path => path.Length).ToArray())
+                {
+                    NativeMethods.DeleteAtRestart(child);
+                }
+
                 NativeMethods.DeleteAtRestart(directory);
                 return false;
             }
@@ -102,6 +110,12 @@ namespace WinFIMLog
                 return false;
             }
         }
+
+        // Other programs may keep files with the same extension in this directory.
+        private static bool IsSetAside(string path) => AsideName().IsMatch(Path.GetFileName(path));
+
+        [GeneratedRegex(@"\.[0-9a-f]{32}\.old$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex AsideName();
 
         // Windows answers with "access denied" when a loaded DLL is deleted.
         private static bool IsInUse(Exception exception) => exception is IOException or UnauthorizedAccessException;

@@ -38,6 +38,20 @@ public sealed class FilesInUseTests
     });
 
     [TestMethod]
+    public void Only_files_that_the_installer_set_aside_are_cleaned_up() => InDirectory(directory =>
+    {
+        var foreign = Path.Combine(directory, "settings.old");
+        var aside = Path.Combine(directory, $"target.dll.{Guid.NewGuid():N}{FilesInUse.AsideExtension}");
+        File.WriteAllText(foreign, "keep");
+        File.WriteAllText(aside, "old");
+
+        FilesInUse.DeleteSetAside(directory);
+
+        Assert.IsTrue(File.Exists(foreign));
+        Assert.IsFalse(File.Exists(aside));
+    });
+
+    [TestMethod]
     public void A_missing_source_is_an_error_and_keeps_the_target() => InDirectory(directory =>
     {
         var (_, target) = Files(directory);

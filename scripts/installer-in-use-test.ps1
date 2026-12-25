@@ -33,16 +33,24 @@ try {
     Assert (Test-InUse $library) 'Windows does not let the file be overwritten'
 
     Assert ((Invoke-Installer 'install', '--start') -eq 0) 'the upgrade succeeds'
-    Assert ((Get-Service WinFIMLog).Status -in 'Running', 'StartPending') 'the service runs after the upgrade'
+    (Get-Service WinFIMLog).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
+    Assert ((Get-Service WinFIMLog).Status -eq 'Running') 'the service runs after the upgrade'
     Assert (-not (Test-InUse $library)) 'the event provider was replaced'
 
+    # The installed program also removes its own file, which is in use too.
+    $Executable = Join-Path $directory 'WinFIMLog.exe'
     Assert ((Invoke-Installer 'uninstall', '--remove-files') -eq 0) 'the uninstall succeeds'
     Assert (-not (Get-Service WinFIMLog -ErrorAction SilentlyContinue)) 'the service is removed'
-    $left = @(Get-ChildItem $directory -File -Recurse -ErrorAction SilentlyContinue | Where-Object Name -notlike '*.old')
-    Assert ($left.Count -eq 0) 'only files in use remain, under another name'
+    $left = @(Get-ChildItem $directory -File -Recurse | ForEach-Object Name)
+    Write-Host "Left until the restart: $($left -join ', ')"
+    Assert ($left -like 'WinFIMLog.EventProvider.dll.*.old' -and -not ($left -notlike '*.old')) 'only files in use remain, under another name'
+    $pending = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager').PendingFileRenameOperations
+    foreach ($path in @($left | ForEach-Object { Join-Path $directory $_ }) + $directory) {
+        Assert ($pending -contains "\??\$path") "Windows deletes '$path' at the restart"
+    }
 }
 finally {
-    $reader | Stop-Process -Force -ErrorAction SilentlyContinue
+    $reader | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
     Remove-Item $ready -Force -ErrorAction SilentlyContinue
 }
 Write-Host 'Installer test with files in use passed.' -ForegroundColor Green

@@ -24,7 +24,7 @@ The existing kernel session enables process start/stop, process rundown, FileIO,
 
 The source timestamp is the ETW timestamp. Confidence is `High` when the process wrote, renamed, deleted or changed the file, `Low` when it was only seen opening it, and `None` for missing evidence. The join between a notification and a kernel event uses the path. The last process that changed a path is kept for ten seconds, and a reader does not replace it in that time. Two processes that change the same file in quick succession can therefore be confused.
 
-The process token is opened after the event. This can fail after exit or through access denial; the program name remains useful while the user and the image path remain empty.
+The user comes from the kernel event of the process start, so it is known even after the process has ended. If that event names no user, the token of the running process is read instead. The image path is always read from the running process and is empty after exit or access denial.
 
 Ordinary kernel process attribution is **not impersonation-safe**. It identifies the process, not necessarily the effective token on the thread which performed an operation. Consumers must not reinterpret a process account as a native subject.
 

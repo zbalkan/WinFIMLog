@@ -239,6 +239,7 @@ namespace WinFIMLog
         private static void Uninstall(string[] args, TextWriter output)
         {
             var removeFiles = HasOption(args, "--remove-files");
+            var removeEvents = HasOption(args, "--remove-events");
             var installDirectory = Path.GetFullPath(GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory());
             var serviceExists = ServiceExists();
             if (serviceExists)
@@ -254,7 +255,12 @@ namespace WinFIMLog
                 throw new InvalidOperationException(retirementReason);
             }
 
-            if (EventProviderInstaller.Remove(installDirectory) is { } logFile)
+            var logFile = EventProviderInstaller.Remove(installDirectory, removeEvents);
+            if (logFile is not null && !removeEvents)
+            {
+                output.WriteLine($"The recorded events remain in '{logFile}'. A new installation continues this log. To delete it, run uninstall with --remove-events.");
+            }
+            else if (logFile is not null)
             {
                 output.WriteLine($"Windows still uses the event log file '{logFile}'. {ClosePrograms}, then run uninstall again. If the file remains, delete it after a restart.");
             }
@@ -278,8 +284,9 @@ namespace WinFIMLog
             Console.WriteLine();
             Console.WriteLine("Usage:");
             Console.WriteLine("  WinFIMLog.exe install [--install-dir <path>] [--start] [--quiet]");
-            Console.WriteLine("  WinFIMLog.exe uninstall [--install-dir <path>] [--remove-files] [--quiet]");
+            Console.WriteLine("  WinFIMLog.exe uninstall [--install-dir <path>] [--remove-files] [--remove-events] [--quiet]");
             Console.WriteLine();
+            Console.WriteLine("  --remove-events    Also delete the recorded events. They remain otherwise.");
             Console.WriteLine("  --quiet            Write errors only. The exit code is 0 on success and 1 on failure.");
             Console.WriteLine();
             Console.WriteLine("Aliases:");

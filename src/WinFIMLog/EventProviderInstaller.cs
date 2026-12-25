@@ -47,9 +47,9 @@ namespace WinFIMLog
             Run("wevtutil.exe", "sl", Channel, "/ms:" + MaximumLogBytes);
         }
 
-        /// <summary>Removes the provider and its events.</summary>
-        /// <returns>The path of the log file if Windows still uses it, otherwise null.</returns>
-        internal static string? Remove(string directory)
+        /// <summary>Removes the provider and, only if asked, the recorded events.</summary>
+        /// <returns>The path of the event log file if it remains, otherwise null.</returns>
+        internal static string? Remove(string directory, bool removeEvents)
         {
             Unregister(directory);
 
@@ -63,7 +63,7 @@ namespace WinFIMLog
 
             // Unregistering keeps the file of the channel, and the Event Log service may still hold it.
             var file = Path.Combine(Environment.SystemDirectory, "winevt", "Logs", Channel.Replace("/", "%4") + ".evtx");
-            for (var attempt = 1; attempt <= 20 && File.Exists(file); attempt++)
+            for (var attempt = 1; removeEvents && attempt <= 20 && File.Exists(file); attempt++)
             {
                 try
                 {

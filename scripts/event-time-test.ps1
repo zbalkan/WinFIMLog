@@ -45,9 +45,25 @@ function Assert-FindingTime([string]$Step) {
     if ($wrong) { $script:failures += "${Step}: $($wrong -join ', ')" }
 }
 
+function Wait-Baseline([string]$Step) {
+    # Baselines must continue at their interval, although the next one lies in the future of the new clock.
+    # The shortest interval is one minute.
+    $from = (Get-WinEvent -LogName $WinFIMLogChannel -MaxEvents 1).RecordId
+    $waited = [Diagnostics.Stopwatch]::StartNew()
+    while ($waited.Elapsed.TotalSeconds -lt 60 + $TimeoutSeconds) {
+        $found = Get-WinEvent -LogName $WinFIMLogChannel -FilterXPath "*[System[EventRecordID>$from and EventID=7780]]" -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'Completed registry baseline' }
+        if ($found) { Write-Host "$Step, next baseline after $([Math]::Round($waited.Elapsed.TotalSeconds)) s"; return }
+        Start-Sleep -Seconds 1
+    }
+    $script:failures += "${Step}: no baseline within $(60 + $TimeoutSeconds) seconds"
+}
+
 function Move-Clock([TimeSpan]$By) { [void](Set-Date -Date ([DateTime]::Now + $By)) }
 
 $failures = @()
+$preferences = 'HKLM:\SOFTWARE\WinFIMLog'
+$interval = (Get-ItemProperty $preferences -Name RegistrySnapshotInterval -ErrorAction SilentlyContinue).RegistrySnapshotInterval
 $zone = (tzutil.exe /g)
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $began = [DateTime]::UtcNow
@@ -60,15 +76,20 @@ try {
     [TimeZoneInfo]::ClearCachedData()
     Assert-FindingTime 'another time zone'
     # The service reads the time zone when it starts.
+    if (-not (Test-Path $preferences)) { New-Item $preferences | Out-Null }
+    Set-ItemProperty $preferences RegistrySnapshotInterval 60 -Type DWord
     Restart-Service WinFIMLog
     Start-Sleep -Seconds 15
     Assert-FindingTime 'restart in another time zone'
     Move-Clock ([TimeSpan]::FromMinutes(20))
     Assert-FindingTime 'clock set forward'
     Move-Clock ([TimeSpan]::FromMinutes(-50))
+    Wait-Baseline 'clock set back'
     Assert-FindingTime 'clock set back'
 }
 finally {
+    if ($null -ne $interval) { Set-ItemProperty $preferences RegistrySnapshotInterval $interval -Type DWord }
+    else { Remove-ItemProperty $preferences RegistrySnapshotInterval -ErrorAction SilentlyContinue }
     tzutil.exe /s $zone
     [TimeZoneInfo]::ClearCachedData()
     [void](Set-Date -Date ($began + $clock.Elapsed).ToLocalTime())
@@ -77,6 +98,6 @@ finally {
     Remove-Item "$files*" -Force -ErrorAction SilentlyContinue
 }
 $failures | ForEach-Object { Write-Host "WRONG TIME: $_" }
-Assert (-not $failures) 'findings show in UTC when the change happened'
+Assert (-not $failures) 'findings show in UTC when the change happened, and clock changes do not stop the service'
 Write-Host 'Event time test passed.' -ForegroundColor Green
 exit 0

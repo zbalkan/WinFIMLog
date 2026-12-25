@@ -245,8 +245,9 @@ namespace WinFIMLog.Jobs
 
         private void RecordProcess(ProcessTraceData data)
         {
-            string? username = null;
-            string? sid = null;
+            var sid = ProcessEventUser.ReadSid(data.EventData(), data.Version,
+                name => IsImageOf(name, data.ProcessName));
+            var username = sid is null ? null : SidUserInfoCache.GetName(sid);
             string? image = null;
             try
             {
@@ -261,9 +262,12 @@ namespace WinFIMLog.Jobs
                 }
 
                 image = current;
-                var user = SidUserInfoCache.Get(process);
-                username = user.Username;
-                sid = user.SID;
+                if (sid is null)
+                {
+                    var user = SidUserInfoCache.Get(process);
+                    username = user.Username;
+                    sid = user.SID;
+                }
             }
             catch (Exception) { /* The kernel identity remains useful after process exit/access denial. */ }
 

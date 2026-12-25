@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Security.Principal;
 
 namespace WinFIMLog.Utils
 {
@@ -15,6 +16,9 @@ namespace WinFIMLog.Utils
 
         private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
 
+        // Asking an unreachable domain can take seconds, so a failed lookup is not repeated at once.
+        private static readonly TimeSpan FailureLifetime = TimeSpan.FromMinutes(1);
+
         internal static UserInformation Get(Process process)
         {
             ArgumentNullException.ThrowIfNull(process);
@@ -27,12 +31,7 @@ namespace WinFIMLog.Utils
                 return cached.User;
             }
 
-            var user = new UserInformation(
-                sid,
-                owner.Name,
-                owner.AuthenticationType,
-                owner.IsAuthenticated,
-                owner.IsSystem);
+            var user = new UserInformation(sid, owner.Name);
 
             if (sid != null)
             {
@@ -41,6 +40,30 @@ namespace WinFIMLog.Utils
             }
 
             return user;
+        }
+
+        /// <summary>Finds the account name of a SID, or null when Windows cannot name it.</summary>
+        internal static string? GetName(string sid)
+        {
+            var now = DateTime.UtcNow;
+            if (Entries.TryGetValue(sid, out var cached) && cached.ExpiresAt > now)
+            {
+                return cached.User.Username;
+            }
+
+            string? name = null;
+            try
+            {
+                name = new SecurityIdentifier(sid).Translate(typeof(NTAccount)).Value;
+            }
+            catch (Exception)
+            { /* A deleted account or an unreachable domain. The SID still identifies the user. */ }
+
+            now = DateTime.UtcNow;
+            Entries[sid] = new CacheEntry(new UserInformation(sid, name),
+                now.Add(name is null ? FailureLifetime : Lifetime));
+            RemoveExpiredEntries(now);
+            return name;
         }
 
         private static void RemoveExpiredEntries(DateTime now)
@@ -62,10 +85,5 @@ namespace WinFIMLog.Utils
         private sealed record CacheEntry(UserInformation User, DateTime ExpiresAt);
     }
 
-    internal sealed record UserInformation(
-        string? SID,
-        string Username,
-        string? AuthenticationType,
-        bool IsAuthenticated,
-        bool IsSystem);
+    internal sealed record UserInformation(string? SID, string? Username);
 }

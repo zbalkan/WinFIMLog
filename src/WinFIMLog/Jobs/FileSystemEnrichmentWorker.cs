@@ -111,7 +111,7 @@ namespace WinFIMLog.Jobs
                 change.Username = attribution.Username;
                 change.UserSID = attribution.UserSID;
                 change.AttributionStatus = attribution.Status;
-                change.AttributionMethod = "KernelETWProcessLifetime";
+                change.AttributionMethod = ProcessTracker.Method;
                 change.AttributionConfidence = attribution.Status != AttributionStatus.Attributed ? "None"
                     : attribution.IsChange ? "High" : "Low";
                 change.AttributionSourceTimestamp = attribution.SourceTimestamp;
@@ -120,7 +120,7 @@ namespace WinFIMLog.Jobs
 
             if (change.AttributionStatus == AttributionStatus.Unattributed)
             {
-                change.AttributionMethod = "KernelETWProcessLifetime";
+                change.AttributionMethod = ProcessTracker.Method;
                 change.AttributionConfidence = "None";
                 change.AttributionMissingReason = "NoCorrelatedFileEvent";
             }

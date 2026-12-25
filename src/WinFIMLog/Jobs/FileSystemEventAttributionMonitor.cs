@@ -10,7 +10,6 @@ using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Microsoft.Diagnostics.Tracing.Session;
 using Microsoft.Extensions.Logging;
 using WinFIMLog.FIM;
-using WinFIMLog.Utils;
 
 namespace WinFIMLog.Jobs
 {
@@ -35,7 +34,7 @@ namespace WinFIMLog.Jobs
             new(StringComparer.OrdinalIgnoreCase);
 
         private readonly ILogger _logger;
-        private readonly ProcessInstanceStore _processes = new();
+        private readonly ProcessTracker _processes = new();
         private readonly int _serviceProcessId = Environment.ProcessId;
         private readonly Settings _settings;
         private readonly ManualResetEventSlim _started = new(false);
@@ -97,23 +96,8 @@ namespace WinFIMLog.Jobs
             return false;
         }
 
-        /// <summary>Whether a path belongs to the program named in a kernel event.</summary>
-        internal static bool IsImageOf(string path, string? processName)
-        {
-            // Windows keeps at most 14 characters of a file name in the process object.
-            const int truncatedLength = 14;
-            var fileName = path.AsSpan(path.LastIndexOf('\\') + 1);
-            return !string.IsNullOrEmpty(processName) &&
-                (Path.GetFileNameWithoutExtension(fileName).Equals(processName, StringComparison.OrdinalIgnoreCase) ||
-                 fileName.Equals(processName, StringComparison.OrdinalIgnoreCase) ||
-                 (processName.Length >= truncatedLength && fileName.StartsWith(processName, StringComparison.OrdinalIgnoreCase)));
-        }
-
         private static bool IsMutation(string opcodeName) => opcodeName is
             OpenOpcode or "Write" or "Delete" or "Rename" or "SetInfo" or "SetInformation";
-
-        private void EndProcess(ProcessTraceData data) =>
-            _processes.End(data.ProcessID, new DateTimeOffset(data.TimeStamp));
 
         /// <summary>Waits until every file event from before this call has been processed.</summary>
         /// <remarks>
@@ -171,9 +155,7 @@ namespace WinFIMLog.Jobs
                 session.EnableKernelProvider(KernelTraceEventParser.Keywords.FileIO |
                                              KernelTraceEventParser.Keywords.FileIOInit |
                                              KernelTraceEventParser.Keywords.Process);
-                session.Source.Kernel.ProcessStart += RecordProcess;
-                session.Source.Kernel.ProcessDCStart += RecordProcess;
-                session.Source.Kernel.ProcessStop += EndProcess;
+                _processes.Follow(session.Source.Kernel);
                 session.Source.Kernel.All += Record;
                 // Enabling the kernel Process keyword supplies Process/DCStart rundown events
                 // for processes which already exist. Do not call CaptureState here: that API
@@ -228,56 +210,10 @@ namespace WinFIMLog.Jobs
             }
 
             var timestamp = new DateTimeOffset(data.TimeStamp);
-            if (_processes.TryResolve(data.ProcessID, timestamp, out var process))
-            {
-                _attributions[path] = new Attribution(data.ProcessID, isChange, process.ProcessName,
-                    DateTime.UtcNow, timestamp, process.Username, process.UserSid,
-                    AttributionStatus.Attributed, null, process.Image);
-                return;
-            }
-
-            _attributions[path] = _processes.RundownComplete
-                ? new Attribution(data.ProcessID, isChange, data.ProcessName ?? string.Empty, DateTime.UtcNow,
-                    timestamp, null, null, AttributionStatus.Unavailable, "ProcessInstanceNotFound")
-                : new Attribution(data.ProcessID, isChange, string.Empty, DateTime.UtcNow,
-                    timestamp, null, null, AttributionStatus.RundownMissing, "ProcessRundownMissing");
-        }
-
-        private void RecordProcess(ProcessTraceData data)
-        {
-            var sid = ProcessEventUser.ReadSid(data.EventData(), data.Version,
-                name => IsImageOf(name, data.ProcessName));
-            var username = sid is null ? null : SidUserInfoCache.GetName(sid);
-            string? image = null;
-            try
-            {
-                // The process can end before its event arrives, and Windows can reuse its ID. The open
-                // handle keeps the ID from changing hands between the checks.
-                using var process = Process.GetProcessById(data.ProcessID);
-                _ = process.SafeHandle;
-                var current = NativeMethods.GetProcessImagePath(data.ProcessID);
-                if (current is null || !IsImageOf(current, data.ProcessName))
-                {
-                    throw new InvalidOperationException("The process could not be matched to its event.");
-                }
-
-                image = current;
-                if (sid is null)
-                {
-                    var user = SidUserInfoCache.Get(process);
-                    username = user.Username;
-                    sid = user.SID;
-                }
-            }
-            catch (Exception) { /* The kernel identity remains useful after process exit/access denial. */ }
-
-            var wasRunning = string.Equals(data.OpcodeName, "DCStart", StringComparison.OrdinalIgnoreCase);
-            _processes.Record(new ProcessInstanceEvidence(data.ProcessID, data.ProcessName ?? string.Empty,
-                wasRunning ? DateTimeOffset.MinValue : new DateTimeOffset(data.TimeStamp), username, sid, image));
-            if (wasRunning)
-            {
-                _processes.MarkRundownComplete();
-            }
+            var (status, missingReason, process) = _processes.Resolve(data.ProcessID, timestamp);
+            _attributions[path] = new Attribution(data.ProcessID, isChange,
+                process?.ProcessName ?? (status == AttributionStatus.Unavailable ? data.ProcessName : null) ?? string.Empty,
+                DateTime.UtcNow, timestamp, process?.Username, process?.UserSid, status, missingReason, process?.Image);
         }
 
         private void RemoveLegacySessions()

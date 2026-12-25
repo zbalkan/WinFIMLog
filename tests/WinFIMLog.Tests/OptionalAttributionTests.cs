@@ -161,7 +161,7 @@ public sealed class OptionalAttributionTests
     [DataRow(@"C:\reg\cmd.exe", "reg", false)]
     [DataRow(@"C:\Windows\System32\cmd.exe", "", false)]
     public void Image_of_a_reused_process_id_is_not_attributed(string path, string processName, bool expected) =>
-        Assert.AreEqual(expected, Jobs.FileSystemEventAttributionMonitor.IsImageOf(path, processName));
+        Assert.AreEqual(expected, Jobs.ProcessTracker.IsImageOf(path, processName));
 
     [TestMethod]
     public void Security_event_id_is_stable_and_differs_after_the_log_was_cleared()

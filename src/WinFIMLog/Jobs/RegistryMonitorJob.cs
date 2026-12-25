@@ -30,6 +30,7 @@ namespace WinFIMLog.Jobs
 
         private const int SessionBufferSizeMegabytes = 64;
 
+        // The rundown session needs only the registry part.
         private const NtKeywords TraceFlags = NtKeywords.Registry;
 
         private static readonly TimeSpan RundownStartTimeout = TimeSpan.FromSeconds(5);
@@ -137,20 +138,22 @@ namespace WinFIMLog.Jobs
 
             try
             {
-                session.EnableKernelProvider(TraceFlags);
+                session.EnableKernelProvider(TraceFlags | NtKeywords.Process);
                 var kernel = new KernelTraceEventParser(
                     session.Source,
                     KernelTraceEventParser.ParserTrackingOptions.None);
 
+                var processes = new ProcessTracker();
+                processes.Follow(kernel);
                 kernel.RegistryKCBCreate += UpdateCache;
                 kernel.RegistryKCBDelete += DeleteCache;
                 var results = new RegistryCallResults();
                 AddCallResults(session, results);
-                kernel.RegistryCreate += data => ProcessChange(data, RegistryCall.CreateKey, results);
-                kernel.RegistryDelete += data => ProcessChange(data, RegistryCall.DeleteKey, results);
-                kernel.RegistrySetValue += data => ProcessChange(data, RegistryCall.SetValue, results);
-                kernel.RegistryDeleteValue += data => ProcessChange(data, RegistryCall.DeleteValue, results);
-                kernel.RegistrySetInformation += data => ProcessChange(data, RegistryCall.SetInformation, results);
+                kernel.RegistryCreate += data => ProcessChange(data, RegistryCall.CreateKey, results, processes);
+                kernel.RegistryDelete += data => ProcessChange(data, RegistryCall.DeleteKey, results, processes);
+                kernel.RegistrySetValue += data => ProcessChange(data, RegistryCall.SetValue, results, processes);
+                kernel.RegistryDeleteValue += data => ProcessChange(data, RegistryCall.DeleteValue, results, processes);
+                kernel.RegistrySetInformation += data => ProcessChange(data, RegistryCall.SetInformation, results, processes);
                 return session;
             }
             catch
@@ -160,13 +163,14 @@ namespace WinFIMLog.Jobs
             }
         }
 
-        private void ProcessChange(RegistryTraceData data, RegistryCall call, RegistryCallResults results)
+        private void ProcessChange(RegistryTraceData data, RegistryCall call, RegistryCallResults results,
+            ProcessTracker processes)
         {
             var endedAt = data.TimeStampRelativeMSec;
             if (!results.ChangedNothing(data.ThreadID, call, endedAt - data.ElapsedTimeMSec, endedAt,
                 out var written))
             {
-                ProcessEvent(data, written);
+                ProcessEvent(data, written, processes);
             }
         }
 
@@ -368,7 +372,7 @@ namespace WinFIMLog.Jobs
             return configuration.IsMonitoredKey(keyName);
         }
 
-        private void ProcessEvent(RegistryTraceData ev, RegistryValueWrite? written)
+        private void ProcessEvent(RegistryTraceData ev, RegistryValueWrite? written, ProcessTracker processes)
         {
             try
             {
@@ -378,7 +382,7 @@ namespace WinFIMLog.Jobs
                 if (IsMonitoredEvent(configuration, keyName, ev.ProcessID))
                 {
                     Debug.WriteLine($"Processing event: {ev.EventName} for {keyName}");
-                    var change = new RegistryChange(ev, keyName, written)
+                    var change = new RegistryChange(ev, keyName, written, processes)
                     {
                         ScopeHash = configuration.ScopeHash
                     };

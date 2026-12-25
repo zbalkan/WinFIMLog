@@ -1,6 +1,7 @@
 ﻿using System;
 using Microsoft.Win32.SafeHandles;
 using System.Buffers;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security;
 
@@ -47,6 +48,21 @@ namespace WinFIMLog.Utils
             // included in the KEY_NAME_INFORMATION structure definition. The storage for the
             // remaining elements in the array immediately follows this element.
         }
+
+        /// <summary>Tells Windows to delete a file or an empty directory at the next restart.</summary>
+        internal static void DeleteAtRestart(string path)
+        {
+            const uint delayUntilReboot = 4;
+            if (!MoveFileEx(path, null, delayUntilReboot))
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), $"Windows cannot delete '{path}' at the next restart.");
+            }
+        }
+
+        [LibraryImport("kernel32", EntryPoint = "MoveFileExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static partial bool MoveFileEx(string existingName, string? newName, uint flags);
 
         /// <summary>Returns the full path of the process executable, or null when it is not available.</summary>
         internal static unsafe string? GetProcessImagePath(int processId)

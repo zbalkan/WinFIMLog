@@ -59,7 +59,7 @@ namespace WinFIMLog
                     continue;
                 }
 
-                File.Copy(file, target, overwrite: true);
+                FilesInUse.Copy(file, target);
             }
 
             if (!File.Exists(targetExecutable))
@@ -107,6 +107,7 @@ namespace WinFIMLog
             }
 
             Directory.CreateDirectory(installDirectory);
+            FilesInUse.DeleteSetAside(installDirectory);
             CopyApplicationFiles(Path.GetDirectoryName(sourceExecutable)!, installDirectory, sourceExecutable, targetExecutable);
 
             var quotedBinaryPath = Quote(targetExecutable);
@@ -237,9 +238,9 @@ namespace WinFIMLog
                 RunSc("delete", ServiceName);
             }
 
-            if (removeFiles && Directory.Exists(installDirectory))
+            if (removeFiles && Directory.Exists(installDirectory) && !FilesInUse.DeleteDirectory(installDirectory))
             {
-                Directory.Delete(installDirectory, recursive: true);
+                Console.WriteLine($"Another program still uses files in '{installDirectory}'. Windows deletes them at the next restart.");
             }
 
             Console.WriteLine($"{ServiceName} was removed.");

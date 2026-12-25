@@ -36,7 +36,7 @@ function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { thr
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
 $createdRun = $false
-$marker = $byThis = $byChild = $series = $ended = $task = $createdKey = $created = $linkPath = $null
+$marker = $byThis = $byChild = $series = $ended = $task = $createdKey = $created = $linkPath = $linked = $null
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -120,6 +120,35 @@ try {
     } while (-not $complete -and (Get-Date) -lt $deadline)
     Write-Host "Registry findings: $($found -join '; ')"
     Assert (($found -join '|') -eq ($expected -join '|')) 'only calls that changed the registry are reported'
+
+    # Windows reports a changed value under the real path of its key. The key must also be found when
+    # the configured path contains a registry link, and be reported under the configured path.
+    $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $linked = [ordered]@{
+        $schannel = 'the current control set'
+        "HKU\$userSid\Software\Classes\mscfile\shell\open\command" = 'the classes of a user'
+        'HKU\S-1-5-18\Software\Microsoft\Windows\CurrentVersion\Run' = 'the system account'
+    }
+    $linkedAt = Get-Date
+    foreach ($key in $linked.Keys) {
+        & reg.exe add $key /v $createdKey /d link /f | Out-Null
+        & reg.exe delete $key /v $createdKey /f | Out-Null
+    }
+    $expected = @($linked.Keys | ForEach-Object { "7787 $_\$createdKey"; "7788 $_\$createdKey" } | Sort-Object)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $found = @()
+    do {
+        Start-Sleep -Seconds 5
+        $complete = -not ($expected | Where-Object { $_ -notin $found })
+        $found = @(Get-WinFIMLogEvent -StartTime $linkedAt -Id 7787, 7788 | Where-Object { $_.Fields.ValueName -eq $createdKey } |
+            ForEach-Object { "$($_.Id) $($_.Fields.TargetObject)" } | Sort-Object)
+    } while (-not $complete -and (Get-Date) -lt $deadline)
+    Write-Host "Linked keys: $($found -join '; ')"
+    foreach ($key in $linked.Keys) {
+        $own = @($found | Where-Object { $_ -like "* $key\*" })
+        Write-Host "  $($linked[$key]): $($own.Count) of 2 events"
+    }
+    Assert (($found -join '|') -eq ($expected -join '|')) 'a change is reported once, under the configured path, when that path contains a registry link'
 
     # A file change must name who made it: a running program completely, and a program that has
     # already ended at least by name.
@@ -263,6 +292,7 @@ finally {
     # Another program may have used the key in the meantime.
     $key = Get-Item $run -ErrorAction SilentlyContinue
     $byThis, $byChild | Where-Object { $_ } | Remove-Item -Force -ErrorAction SilentlyContinue
+    if ($linked) { & reg.exe delete 'HKCU\Software\Classes\mscfile' /f 2>&1 | Out-Null }
     if ($linkPath) { & reg.exe delete $linkPath /f 2>&1 | Out-Null }
     if ($createdKey) { Remove-Item "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\$createdKey" -Recurse -Force -ErrorAction SilentlyContinue }
     if ($task) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }

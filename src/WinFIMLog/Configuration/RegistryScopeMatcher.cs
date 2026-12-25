@@ -14,8 +14,8 @@ namespace WinFIMLog.Configuration
 
         public RegistryScopeMatcher(IEnumerable<string> included, IEnumerable<string> excluded)
         {
-            _included = included.Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
-            _excluded = excluded.Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
+            _included = included.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => RegistryLinks.ToCommonPath(value)).ToArray();
+            _excluded = excluded.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => RegistryLinks.ToCommonPath(value)).ToArray();
         }
 
         public static bool Matches(string configuredName, string eventName)
@@ -55,6 +55,7 @@ namespace WinFIMLog.Configuration
                 return false;
             }
 
+            keyName = RegistryLinks.ToCommonPath(keyName);
             return _included.Any(pattern => Matches(pattern, keyName)) &&
                    !_excluded.Any(pattern => Matches(pattern, keyName));
         }

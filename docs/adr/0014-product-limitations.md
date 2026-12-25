@@ -48,6 +48,9 @@ best-effort attribution. The following limitations remain explicit.
 * HKCU means every currently loaded SID hive. Offline profiles are not mounted;
   the concrete loaded-hive manifest is recorded in baseline lineage so logon and
   logoff do not masquerade as Registry deletion or creation.
+* Windows reports registry changes under the real path of a key. WinFIMLog translates the links that
+  belong to Windows: the current control set, the classes of each user, and the hive of the system
+  account. A key below any other registry link must be configured by its real path.
 * Admission uses a bounded in-memory queue. Queue-full shedding and forced
   process termination are explicit gaps bounded, for persistent changes, by the
   next complete snapshot.

@@ -66,6 +66,17 @@ monitored data cannot forge lines or shift fields. A value above 4096 characters
 with `... [truncated, original length N]`; the outbox keeps the complete value until its retention
 expires.
 
+`Details` of a registry finding is the data that the call wrote, with variables such as `%TEMP%` left
+as they are. Windows delivers up to 2048 bytes of it with the event. The rest is read from the
+registry afterwards and can already be newer. `EvidenceStatus` is then `Partial`, and
+`EvidenceMissingReason` is one of:
+
+| Reason | Meaning |
+|---|---|
+| `ValueDataEndReadLater` | The beginning is as written; the rest was read afterwards |
+| `ValueDataEndUnknown` | Only the beginning is shown, because the value had already changed |
+| `ValueDataReadLater` | Windows delivered no data, so all of it was read afterwards |
+
 ### Names
 
 Names are PascalCase. A Sysmon name is used only where the value has the same meaning:

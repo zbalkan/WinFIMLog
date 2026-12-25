@@ -36,7 +36,7 @@ function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { thr
 
 $names = 'Plain', 'Hostile', 'Disabled' | ForEach-Object { "WinFIMLog$_-$([Guid]::NewGuid().ToString('N'))" }
 $createdRun = $false
-$marker = $byThis = $byChild = $series = $null
+$marker = $byThis = $byChild = $series = $ended = $task = $null
 try {
     $metadata = (& wevtutil.exe gp $provider /ge:true /gm:true) -join "`n"
     Assert ($LASTEXITCODE -eq 0 -and $metadata -match '7787') 'provider and its events are registered'
@@ -86,6 +86,23 @@ try {
     Assert ($written.ProcessName -eq $self.Name -and $written.Image -eq $self.Path) 'a file change names the program and its path'
     Assert ($written.UserSid -eq $me.User.Value -and $written.User -eq $me.Name) 'a file change names the user'
     Assert ($child.ProcessName -eq 'cmd') 'a file change by a program that has ended names the program'
+
+    # A program can end before anyone can ask Windows about its user, so the user must come from the
+    # event of its start. The task runs as another account, which shows that the user is not assumed.
+    $ended = "winfimlog-ended-$([Guid]::NewGuid().ToString('N'))"
+    $endedPath = Join-Path $env:SystemRoot "System32\$ended"
+    $endedAt = Get-Date
+    foreach ($number in 1..20) { & cmd.exe /c "echo ended> $endedPath-$number.txt" }
+    $task = $ended
+    [void](Register-ScheduledTask -TaskName $task -User 'S-1-5-18' -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c echo system> $endedPath-system.txt"))
+    Start-ScheduledTask -TaskName $task
+    $system = (Wait-FileEvent "$endedPath-system.txt" 7776 $endedAt).Fields
+    Write-Host "Other account: ProcessName=$($system.ProcessName); UserSid=$($system.UserSid); User=$($system.User)"
+    $events = @(Get-WinFIMLogEvent -StartTime $endedAt -Id 7776 | Where-Object { $_.Fields.TargetFilename -like "$endedPath-*" -and $_.Fields.TargetFilename -notlike '*-system.txt' })
+    $named = @($events | Where-Object { $_.Fields.ProcessName -eq 'cmd' -and $_.Fields.UserSid -eq $me.User.Value -and $_.Fields.User -eq $me.Name })
+    Write-Host "Ended programs with their user: $($named.Count) of $($events.Count) events for 20 files"
+    Assert ($events.Count -eq 20 -and $named.Count -eq 20) 'a file change by a program that has ended names the user'
+    Assert ($system.ProcessName -eq 'cmd' -and $system.UserSid -eq 'S-1-5-18' -and $system.User -eq 'NT AUTHORITY\SYSTEM') 'a file change by another account names that account'
 
     # Windows hands over file events with a varying delay. One missed event in a few runs would go
     # unnoticed, so many changes must all be attributed.
@@ -190,6 +207,8 @@ finally {
     # Another program may have used the key in the meantime.
     $key = Get-Item $run -ErrorAction SilentlyContinue
     $byThis, $byChild | Where-Object { $_ } | Remove-Item -Force -ErrorAction SilentlyContinue
+    if ($task) { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }
+    if ($ended) { Remove-Item (Join-Path $env:SystemRoot "System32\$ended-*.txt") -Force -ErrorAction SilentlyContinue }
     if ($series) { Remove-Item (Join-Path $env:SystemRoot "System32\$series-*.txt") -Force -ErrorAction SilentlyContinue }
     if ($marker) { Remove-Item $marker -Force -ErrorAction SilentlyContinue }
     if ($createdRun -and $key -and -not $key.ValueCount -and -not $key.SubKeyCount) { Remove-Item $run -ErrorAction SilentlyContinue }

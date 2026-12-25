@@ -10,13 +10,17 @@ namespace WinFIMLog.FIM
 {
     public partial class RegistryChange : Change
     {
+        private const string EndUnknown = "ValueDataEndUnknown";
+
         internal RegistryChange()
         { }
 
-        public RegistryChange(RegistryTraceData data, string fullName)
+        /// <param name="written">What the call wrote, or null when that is unknown or nothing was written.</param>
+        internal RegistryChange(RegistryTraceData data, string fullName, RegistryValueWrite? written)
         {
             Id = Ulid.NewUlid().ToString();
             EventName = data.OpcodeName;
+            IsValueWrite = (int)data.Opcode == (int)RegistryEventCategory.SetValue;
             ProcessID = data.ProcessID;
             ProcessName = data.ProcessName;
             ValueName = data.ValueName ?? string.Empty;
@@ -29,7 +33,12 @@ namespace WinFIMLog.FIM
 
             var hive = ParseHive(fullName);
             Hive = Enum.GetName(hive) ?? string.Empty;
-            CaptureEvidence(hive, fullName);
+            if (written is { IsComplete: true } or { Data.Length: > 0 })
+            {
+                ValueData = written.ToText();
+            }
+
+            CaptureEvidence(hive, fullName, written);
             CaptureAttribution(data);
         }
 
@@ -42,6 +51,9 @@ namespace WinFIMLog.FIM
         public string EventName { get; set; } = string.Empty;
 
         public string Hive { get; set; } = string.Empty;
+
+        /// <summary>An event without a value name belongs to the key, or to its default value when it writes one.</summary>
+        private bool IsValueWrite { get; }
 
         public string KeyName { get; set; } = string.Empty;
 
@@ -91,7 +103,7 @@ namespace WinFIMLog.FIM
             UserSID = attribution.UserSid;
         }
 
-        private void CaptureEvidence(RegistryHive hive, string fullName)
+        private void CaptureEvidence(RegistryHive hive, string fullName, RegistryValueWrite? written)
         {
             try
             {
@@ -99,7 +111,7 @@ namespace WinFIMLog.FIM
                 using var key = baseKey.OpenSubKey(StripFullName(fullName, ValueName ?? string.Empty), false);
                 if (key is null)
                 {
-                    MarkEvidenceUnavailable("KeyNotAvailable");
+                    MarkEvidenceUnavailable(MissingEnd(written) ?? "KeyNotAvailable");
                     return;
                 }
 
@@ -107,9 +119,9 @@ namespace WinFIMLog.FIM
                 {
                     KeyName = key.Name;
                 }
-                if (ChangeCategory != ChangeCategory.Deleted)
+                if (written is not { IsComplete: true } && ChangeCategory != ChangeCategory.Deleted)
                 {
-                    ValueData = ExtractValueData(key);
+                    CaptureValueData(key, written);
                 }
 
                 var acl = GetEvidenceOrEmpty(key.GetACL);
@@ -121,20 +133,44 @@ namespace WinFIMLog.FIM
             }
             catch (Exception exception)
             {
-                MarkEvidenceUnavailable(exception.GetType().Name);
+                MarkEvidenceUnavailable(MissingEnd(written) ?? exception.GetType().Name);
             }
         }
 
+        /// <summary>Completes the data from the registry, where it can have changed again since the event.</summary>
+        private void CaptureValueData(RegistryKey key, RegistryValueWrite? written)
+        {
+            var current = ExtractValueData(key);
+            if (written is not { Data.Length: > 0 })
+            {
+                ValueData = current;
+                if (IsValueWrite)
+                {
+                    MarkEvidencePartial("ValueDataReadLater");
+                }
+
+                return;
+            }
+
+            var beginning = written.ToText();
+            var continues = current?.StartsWith(beginning, StringComparison.Ordinal) == true;
+            ValueData = continues ? current : beginning;
+            MarkEvidencePartial(continues ? "ValueDataEndReadLater" : EndUnknown);
+        }
+
+        private static string? MissingEnd(RegistryValueWrite? written) =>
+            written is { IsComplete: false, Data.Length: > 0 } ? EndUnknown : null;
+
         private string? ExtractValueData(RegistryKey key)
         {
-            if (string.IsNullOrEmpty(ValueName))
+            if (string.IsNullOrEmpty(ValueName) && !IsValueWrite)
             {
                 return null;
             }
 
             try
             {
-                var value = key.GetValue(ValueName);
+                var value = key.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                 if (value is null)
                 {
                     return null;
@@ -199,7 +235,7 @@ namespace WinFIMLog.FIM
 
         private void MarkEvidenceUnavailable(string reason)
         {
-            EvidenceStatus = "Unavailable";
+            EvidenceStatus = ValueData is null ? "Unavailable" : "Partial";
             EvidenceMissingReason ??= reason;
         }
 

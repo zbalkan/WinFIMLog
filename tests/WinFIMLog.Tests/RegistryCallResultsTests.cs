@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using WinFIMLog.FIM;
 using WinFIMLog.Jobs;
 
 namespace WinFIMLog.Tests;
@@ -83,6 +84,28 @@ public sealed class RegistryCallResultsTests
 
         results.Record(7, RegistryCall.CreateKey, 10.5, 0, Opened);
         Assert.IsFalse(results.ChangedNothing(7, RegistryCall.CreateKey, 9, 10), "a later call");
+    }
+
+    [TestMethod]
+    public void Written_data_belongs_to_its_own_call()
+    {
+        var first = new RegistryValueWrite(1, 2, [1, 2]);
+        var second = new RegistryValueWrite(1, 2, [3, 4]);
+        results.Record(7, RegistryCall.SetValue, 10.5, 0, null, first);
+        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.SetValue, 10, 11, out var written));
+        Assert.AreSame(first, written);
+
+        results.Record(7, RegistryCall.SetValue, 11.5, 0, null, second);
+        Assert.IsFalse(results.ChangedNothing(7, RegistryCall.SetValue, 12, 13, out written));
+        Assert.IsNull(written, "data of an earlier call whose event was lost");
+    }
+
+    [TestMethod]
+    public void A_refused_write_is_not_a_change()
+    {
+        results.Record(7, RegistryCall.SetValue, 10.5, AccessDenied, null, new RegistryValueWrite(1, 2, [1, 2]));
+
+        Assert.IsTrue(results.ChangedNothing(7, RegistryCall.SetValue, 10, 11));
     }
 
     [TestMethod]

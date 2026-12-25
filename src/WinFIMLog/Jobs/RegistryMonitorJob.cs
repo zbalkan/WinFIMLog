@@ -148,7 +148,7 @@ namespace WinFIMLog.Jobs
                 AddCallResults(session, results);
                 kernel.RegistryCreate += data => ProcessChange(data, RegistryCall.CreateKey, results);
                 kernel.RegistryDelete += data => ProcessChange(data, RegistryCall.DeleteKey, results);
-                kernel.RegistrySetValue += ProcessEvent;
+                kernel.RegistrySetValue += data => ProcessChange(data, RegistryCall.SetValue, results);
                 kernel.RegistryDeleteValue += data => ProcessChange(data, RegistryCall.DeleteValue, results);
                 kernel.RegistrySetInformation += data => ProcessChange(data, RegistryCall.SetInformation, results);
                 return session;
@@ -163,9 +163,10 @@ namespace WinFIMLog.Jobs
         private void ProcessChange(RegistryTraceData data, RegistryCall call, RegistryCallResults results)
         {
             var endedAt = data.TimeStampRelativeMSec;
-            if (!results.ChangedNothing(data.ThreadID, call, endedAt - data.ElapsedTimeMSec, endedAt))
+            if (!results.ChangedNothing(data.ThreadID, call, endedAt - data.ElapsedTimeMSec, endedAt,
+                out var written))
             {
-                ProcessEvent(data);
+                ProcessEvent(data, written);
             }
         }
 
@@ -187,14 +188,15 @@ namespace WinFIMLog.Jobs
                     {
                         RegistryCall.CreateKey => "Disposition",
                         RegistryCall.SetInformation => "InfoClass",
-                        RegistryCall.DeleteKey or RegistryCall.DeleteValue => string.Empty,
+                        RegistryCall.DeleteKey or RegistryCall.DeleteValue or RegistryCall.SetValue => string.Empty,
                         _ => null
                     };
                     if (detail is not null)
                     {
                         results.Record(data.ThreadID, call, data.TimeStampRelativeMSec,
                             Convert.ToInt64(data.PayloadByName("Status"), CultureInfo.InvariantCulture),
-                            detail.Length == 0 ? null : Convert.ToInt64(data.PayloadByName(detail), CultureInfo.InvariantCulture));
+                            detail.Length == 0 ? null : Convert.ToInt64(data.PayloadByName(detail), CultureInfo.InvariantCulture),
+                            call == RegistryCall.SetValue ? ReadWrite(data) : null);
                     }
                 };
             }
@@ -202,8 +204,23 @@ namespace WinFIMLog.Jobs
             {
                 // Too many findings are better than none.
                 _logger.LogWarning(ex, "Registry calls that change nothing can be reported as changes.");
+                return;
+            }
+
+            try
+            {
+                RegistryValueCapture.Enable(session.SessionName, RegistryCallResults.Provider, RegistryCallResults.Keywords);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Registry value data is read after the change and can already be newer.");
             }
         }
+
+        private static RegistryValueWrite ReadWrite(TraceEvent data) => new(
+            Convert.ToInt32(data.PayloadByName("Type"), CultureInfo.InvariantCulture),
+            Convert.ToInt32(data.PayloadByName("DataSize"), CultureInfo.InvariantCulture),
+            data.PayloadByName("CapturedData") as byte[] ?? []);
 
         private void DeleteCache(RegistryTraceData data) =>
             _keyCache.Remove(data.KeyHandle);
@@ -351,7 +368,7 @@ namespace WinFIMLog.Jobs
             return configuration.IsMonitoredKey(keyName);
         }
 
-        private void ProcessEvent(RegistryTraceData ev)
+        private void ProcessEvent(RegistryTraceData ev, RegistryValueWrite? written)
         {
             try
             {
@@ -361,7 +378,7 @@ namespace WinFIMLog.Jobs
                 if (IsMonitoredEvent(configuration, keyName, ev.ProcessID))
                 {
                     Debug.WriteLine($"Processing event: {ev.EventName} for {keyName}");
-                    var change = new RegistryChange(ev, keyName)
+                    var change = new RegistryChange(ev, keyName, written)
                     {
                         ScopeHash = configuration.ScopeHash
                     };

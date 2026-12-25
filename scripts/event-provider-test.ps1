@@ -98,11 +98,12 @@ try {
     Start-ScheduledTask -TaskName $task
     $system = (Wait-FileEvent "$endedPath-system.txt" 7776 $endedAt).Fields
     Write-Host "Other account: ProcessName=$($system.ProcessName); UserSid=$($system.UserSid); User=$($system.User)"
+    foreach ($number in 1..20) { [void](Wait-FileEvent "$endedPath-$number.txt" 7776 $endedAt) }
     $events = @(Get-WinFIMLogEvent -StartTime $endedAt -Id 7776 | Where-Object { $_.Fields.TargetFilename -like "$endedPath-*" -and $_.Fields.TargetFilename -notlike '*-system.txt' })
     $named = @($events | Where-Object { $_.Fields.ProcessName -eq 'cmd' -and $_.Fields.UserSid -eq $me.User.Value -and $_.Fields.User -eq $me.Name })
     Write-Host "Ended programs with their user: $($named.Count) of $($events.Count) events for 20 files"
     Assert ($events.Count -eq 20 -and $named.Count -eq 20) 'a file change by a program that has ended names the user'
-    Assert ($system.ProcessName -eq 'cmd' -and $system.UserSid -eq 'S-1-5-18' -and $system.User -eq 'NT AUTHORITY\SYSTEM') 'a file change by another account names that account'
+    Assert ($system.ProcessName -eq 'cmd' -and $system.UserSid -eq 'S-1-5-18' -and $system.User -eq [Security.Principal.SecurityIdentifier]::new('S-1-5-18').Translate([Security.Principal.NTAccount]).Value) 'a file change by another account names that account'
 
     # Windows hands over file events with a varying delay. One missed event in a few runs would go
     # unnoticed, so many changes must all be attributed.

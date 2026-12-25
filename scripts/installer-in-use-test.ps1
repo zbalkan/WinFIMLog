@@ -57,7 +57,9 @@ $policyExisted = Test-Path $policy
 if ($policyExisted -and @((Get-Item $policy).Property | Where-Object { $_ -in 'EnableScripts', 'ExecutionPolicy' }).Count) { throw 'This host already has a PowerShell execution policy.' }
 
 Assert-LiveRegistry 'before the upgrade'
-$firstEvent = (Get-WinFIMLogEvent -StartTime (Get-Date).AddDays(-1) -Id 7780, 7786, 7787, 7790 | Sort-Object TimeCreated | Select-Object -First 1).TimeCreated
+# The number that Windows gives each event, with its time.
+function Get-RecordedEvent { Get-WinEvent -LogName $WinFIMLogChannel | ForEach-Object { "$($_.RecordId) $($_.TimeCreated.Ticks)" } }
+$recorded = @(Get-RecordedEvent)
 
 $ready = Join-Path ([IO.Path]::GetTempPath()) "winfimlog-reader-$([Guid]::NewGuid().ToString('N')).txt"
 # Windows loads the texts of a provider as an image resource (0x20) and data file (0x2).
@@ -93,8 +95,10 @@ try {
     Assert ((Get-Service WinFIMLog).Status -eq 'Running') 'the service runs after the upgrade'
     Assert (-not (Test-InUse $library)) 'the event provider was replaced'
     Assert-LiveRegistry 'after the upgrades'
-    $firstNow = (Get-WinFIMLogEvent -StartTime (Get-Date).AddDays(-1) -Id 7780, 7786, 7787, 7790 | Sort-Object TimeCreated | Select-Object -First 1).TimeCreated
-    Assert ($firstEvent -and $firstNow -eq $firstEvent) 'the upgrades keep all recorded events'
+    $now = [Collections.Generic.HashSet[string]]::new([string[]]@(Get-RecordedEvent))
+    $lost = @($recorded | Where-Object { -not $now.Contains($_) })
+    Write-Host "Events before the upgrades: $($recorded.Count), lost: $($lost.Count)"
+    Assert ($recorded.Count -gt 0 -and $lost.Count -eq 0) 'the upgrades keep all recorded events'
 
     # The installed program also removes its own file, which is in use too.
     $Executable = Join-Path $directory (Split-Path $Executable -Leaf)

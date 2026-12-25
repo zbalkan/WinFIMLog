@@ -17,11 +17,13 @@ namespace WinFIMLog
         internal const string AsideExtension = ".old";
 
         /// <summary>Copies a file. A target that is in use is renamed first, and put back if the copy fails.</summary>
-        internal static void Copy(string source, string target)
+        /// <returns>True if another program still uses the previous version.</returns>
+        internal static bool Copy(string source, string target)
         {
             try
             {
                 File.Copy(source, target, overwrite: true);
+                return false;
             }
             catch (Exception exception) when (IsInUse(exception) && File.Exists(target))
             {
@@ -37,6 +39,7 @@ namespace WinFIMLog
                 }
 
                 DeleteNowOrAtRestart(aside);
+                return true;
             }
         }
 

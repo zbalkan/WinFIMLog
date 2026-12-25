@@ -10,6 +10,7 @@ namespace WinFIMLog
     {
         internal const string ServiceName = "WinFIMLog";
         private const string DefaultInstallFolderName = "WinFIMLog";
+        private const string ClosePrograms = "Close Event Viewer and every terminal window that showed WinFIMLog events";
         private const string Description = "A File Integrity Monitoring service that keeps track of file changes in specified folders.";
         private const string DisplayName = "WinFIMLog";
 
@@ -26,18 +27,19 @@ namespace WinFIMLog
                 return false;
             }
 
+            var options = args.Skip(1).ToArray();
             switch (args[0].ToLowerInvariant())
             {
                 case "install":
                 case "-i":
                 case "--install":
-                    Install(args.Skip(1).ToArray());
+                    Run(Install, options, "installed");
                     return true;
 
                 case "uninstall":
                 case "-u":
                 case "--uninstall":
-                    Uninstall(args.Skip(1).ToArray());
+                    Run(Uninstall, options, "removed");
                     return true;
 
                 case "help":
@@ -52,8 +54,28 @@ namespace WinFIMLog
             }
         }
 
-        private static void CopyApplicationFiles(string sourceDirectory, string installDirectory, string sourceExecutable, string targetExecutable)
+        /// <summary>Runs a command for a person or, with --quiet, for a script.</summary>
+        private static void Run(Action<string[], TextWriter> command, string[] options, string result)
         {
+            // An uninstall can rename the running program as its last step, and .NET cannot load the
+            // console after that.
+            var errors = Console.Error;
+            var output = HasOption(options, "--quiet") ? TextWriter.Null : Console.Out;
+            try
+            {
+                command(options, output);
+            }
+            catch (Exception exception)
+            {
+                errors.WriteLine($"{ServiceName} could not be {result}: {exception.Message}");
+                Environment.ExitCode = 1;
+            }
+        }
+
+        /// <returns>True if another program still uses a previous version of a file.</returns>
+        private static bool CopyApplicationFiles(string sourceDirectory, string installDirectory, string sourceExecutable, string targetExecutable)
+        {
+            var previousInUse = false;
             foreach (var file in Directory.EnumerateFiles(sourceDirectory))
             {
                 var target = Path.Combine(installDirectory, Path.GetFileName(file));
@@ -62,13 +84,15 @@ namespace WinFIMLog
                     continue;
                 }
 
-                FilesInUse.Copy(file, target);
+                previousInUse |= FilesInUse.Copy(file, target);
             }
 
             if (!File.Exists(targetExecutable))
             {
                 File.Copy(sourceExecutable, targetExecutable, overwrite: true);
             }
+
+            return previousInUse;
         }
 
         private static string GetCurrentExecutablePath() =>
@@ -96,7 +120,7 @@ namespace WinFIMLog
         private static bool HasOption(string[] args, string optionName) =>
             args.Any(arg => string.Equals(arg, optionName, StringComparison.OrdinalIgnoreCase));
 
-        private static void Install(string[] args)
+        private static void Install(string[] args, TextWriter output)
         {
             var installDirectory = GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory();
             var startService = HasOption(args, "--start");
@@ -116,7 +140,7 @@ namespace WinFIMLog
                 File.Delete(Path.Combine(installDirectory, script));
             }
 
-            CopyApplicationFiles(Path.GetDirectoryName(sourceExecutable)!, installDirectory, sourceExecutable, targetExecutable);
+            var previousInUse = CopyApplicationFiles(Path.GetDirectoryName(sourceExecutable)!, installDirectory, sourceExecutable, targetExecutable);
 
             var quotedBinaryPath = Quote(targetExecutable);
             if (serviceExists)
@@ -137,7 +161,16 @@ namespace WinFIMLog
                 RunSc("start", ServiceName);
             }
 
-            Console.WriteLine($"{ServiceName} installed to '{installDirectory}'.");
+            output.WriteLine($"{ServiceName} installed to '{installDirectory}'.");
+            if (previousInUse)
+            {
+                output.WriteLine($"Another program still uses the previous version of a file. {ClosePrograms} to see the current event texts.");
+            }
+
+            if (!startService)
+            {
+                output.WriteLine($"Start the service with 'sc.exe start {ServiceName}'.");
+            }
         }
 
         private static bool IsIgnorableStopFailure(string[] arguments, string output) =>
@@ -204,10 +237,8 @@ namespace WinFIMLog
             }
         }
 
-        private static void Uninstall(string[] args)
+        private static void Uninstall(string[] args, TextWriter output)
         {
-            // The last step can rename the running program, and .NET cannot load the console after that.
-            var output = Console.Out;
             var removeFiles = HasOption(args, "--remove-files");
             var installDirectory = GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory();
             var serviceExists = ServiceExists();
@@ -231,12 +262,12 @@ namespace WinFIMLog
 
             if (EventProviderInstaller.Remove(installDirectory) is { } logFile)
             {
-                output.WriteLine($"Windows still uses the event log file '{logFile}'. Close Event Viewer and every terminal window that showed WinFIMLog events, then run uninstall again. If the file remains, delete it after a restart.");
+                output.WriteLine($"Windows still uses the event log file '{logFile}'. {ClosePrograms}, then run uninstall again. If the file remains, delete it after a restart.");
             }
 
             if (removeFiles && Directory.Exists(installDirectory) && !FilesInUse.DeleteDirectory(installDirectory))
             {
-                output.WriteLine($"Another program still uses files in '{installDirectory}'. Windows deletes them at the next restart.");
+                output.WriteLine($"Files in '{installDirectory}' are still in use. {ClosePrograms}. Windows deletes the files at the next restart.");
             }
 
             output.WriteLine($"{ServiceName} was removed.");
@@ -247,8 +278,10 @@ namespace WinFIMLog
             Console.WriteLine("WinFIMLog self-installer");
             Console.WriteLine();
             Console.WriteLine("Usage:");
-            Console.WriteLine("  WinFIMLog.exe install [--install-dir <path>] [--start]");
-            Console.WriteLine("  WinFIMLog.exe uninstall [--install-dir <path>] [--remove-files]");
+            Console.WriteLine("  WinFIMLog.exe install [--install-dir <path>] [--start] [--quiet]");
+            Console.WriteLine("  WinFIMLog.exe uninstall [--install-dir <path>] [--remove-files] [--quiet]");
+            Console.WriteLine();
+            Console.WriteLine("  --quiet            Write errors only. The exit code is 0 on success and 1 on failure.");
             Console.WriteLine();
             Console.WriteLine("Aliases:");
             Console.WriteLine("  -i, --install      Install or update the Windows Service");

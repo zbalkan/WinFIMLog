@@ -98,7 +98,7 @@ namespace WinFIMLog
 
         private static void Install(string[] args)
         {
-            var installDirectory = GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory();
+            var installDirectory = Path.GetFullPath(GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory());
             var startService = HasOption(args, "--start");
             var sourceExecutable = GetCurrentExecutablePath();
             var targetExecutable = Path.Combine(installDirectory, Path.GetFileName(sourceExecutable));
@@ -111,12 +111,11 @@ namespace WinFIMLog
 
             Directory.CreateDirectory(installDirectory);
             FilesInUse.DeleteSetAside(installDirectory);
+            CopyApplicationFiles(Path.GetDirectoryName(sourceExecutable)!, installDirectory, sourceExecutable, targetExecutable);
             foreach (var script in ScriptsOfOlderVersions)
             {
                 File.Delete(Path.Combine(installDirectory, script));
             }
-
-            CopyApplicationFiles(Path.GetDirectoryName(sourceExecutable)!, installDirectory, sourceExecutable, targetExecutable);
 
             var quotedBinaryPath = Quote(targetExecutable);
             if (serviceExists)
@@ -209,7 +208,7 @@ namespace WinFIMLog
             // The last step can rename the running program, and .NET cannot load the console after that.
             var output = Console.Out;
             var removeFiles = HasOption(args, "--remove-files");
-            var installDirectory = GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory();
+            var installDirectory = Path.GetFullPath(GetOption(args, "--install-dir") ?? GetDefaultInstallDirectory());
             var serviceExists = ServiceExists();
             if (serviceExists)
             {
@@ -224,14 +223,14 @@ namespace WinFIMLog
                 throw new InvalidOperationException(retirementReason);
             }
 
-            if (serviceExists)
-            {
-                RunSc("delete", ServiceName);
-            }
-
             if (EventProviderInstaller.Remove(installDirectory) is { } logFile)
             {
                 output.WriteLine($"Windows still uses the event log file '{logFile}'. Close Event Viewer and every terminal window that showed WinFIMLog events, then run uninstall again. If the file remains, delete it after a restart.");
+            }
+
+            if (serviceExists)
+            {
+                RunSc("delete", ServiceName);
             }
 
             if (removeFiles && Directory.Exists(installDirectory) && !FilesInUse.DeleteDirectory(installDirectory))

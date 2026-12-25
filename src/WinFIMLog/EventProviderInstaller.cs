@@ -13,6 +13,10 @@ namespace WinFIMLog
         private const string Channel = Provider + "/Operational";
         private const string Manifest = "WinFIMLog.man";
         private const string Resources = "WinFIMLog.EventProvider.dll";
+
+        // ERROR_WMI_INSTANCE_NOT_FOUND. Windows returns it while it still closes the previous channel.
+        private const int ChannelNotReady = 4201;
+        private const int RegistrationAttempts = 15;
         private const long MaximumLogBytes = 128 * 1024 * 1024;
 
         /// <summary>Registers the provider of an installed service. An upgrade replaces the old definition.</summary>
@@ -20,9 +24,26 @@ namespace WinFIMLog
         {
             // The channel grants write access to the service SID, which the service has only after this call.
             Run("sc.exe", "sidtype", ServiceInstaller.ServiceName, "unrestricted");
-            Unregister(directory);
             var resources = Path.Combine(directory, Resources);
-            Run("wevtutil.exe", "im", Path.Combine(directory, Manifest), "/rf:" + resources, "/mf:" + resources);
+            string[] import = ["im", Path.Combine(directory, Manifest), "/rf:" + resources, "/mf:" + resources];
+            for (var attempt = 1; ; attempt++)
+            {
+                // A failed attempt can leave a part of the registration behind.
+                Unregister(directory);
+                var result = ServiceInstaller.RunProcess("wevtutil.exe", import);
+                if (result.ExitCode == 0)
+                {
+                    break;
+                }
+
+                if (result.ExitCode != ChannelNotReady || attempt == RegistrationAttempts)
+                {
+                    throw Failure("wevtutil.exe", import, result);
+                }
+
+                Thread.Sleep(TimeSpan.FromSeconds(2));
+            }
+
             Run("wevtutil.exe", "sl", Channel, "/ms:" + MaximumLogBytes);
         }
 
@@ -73,9 +94,10 @@ namespace WinFIMLog
         private static string Run(string tool, params string[] arguments)
         {
             var result = ServiceInstaller.RunProcess(tool, arguments);
-            return result.ExitCode == 0
-                ? result.Output
-                : throw new InvalidOperationException($"{tool} {string.Join(' ', arguments)} failed with exit code {result.ExitCode}.{Environment.NewLine}{result.Output}");
+            return result.ExitCode == 0 ? result.Output : throw Failure(tool, arguments, result);
         }
+
+        private static InvalidOperationException Failure(string tool, string[] arguments, ServiceInstaller.ProcessResult result) =>
+            new($"{tool} {string.Join(' ', arguments)} failed with exit code {result.ExitCode}.{Environment.NewLine}{result.Output}");
     }
 }

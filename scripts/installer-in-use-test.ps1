@@ -23,19 +23,26 @@ function Assert-LiveRegistry([string]$When) {
     $since = Get-Date
     $deadline = $since.AddSeconds(90)
     $found = @()
-    while ((Get-Date) -lt $deadline -and $found.Count -lt 2) {
-        # Repeated, because monitoring starts some seconds after the service.
-        Set-ItemProperty $schannel $name (Get-Date).Ticks
-        $file = New-TemporaryFile
-        # PowerShell would pass $null as an empty text, which Windows refuses.
-        if (-not [WinFIMLogTest.Files]::MoveFileExW($file.FullName, [NullString]::Value, 4)) { throw 'Windows did not register the deletion.' }
-        Start-Sleep -Seconds 5
-        $events = @(Get-WinFIMLogEvent -StartTime $since -Id 7786, 7787 | Where-Object { $_.Fields.ValueName -in $name, 'PendingFileRenameOperations' })
-        $found = @($events | ForEach-Object { $_.Fields.ValueName } | Sort-Object -Unique)
+    $registered = @()
+    try {
+        while ((Get-Date) -lt $deadline -and $found.Count -lt 2) {
+            # Repeated, because monitoring starts some seconds after the service.
+            Set-ItemProperty $schannel $name (Get-Date).Ticks
+            $file = New-TemporaryFile
+            # PowerShell would pass $null as an empty text, which Windows refuses.
+            if (-not [WinFIMLogTest.Files]::MoveFileExW($file.FullName, [NullString]::Value, 4)) { throw 'Windows did not register the deletion.' }
+            $registered += $file.Name
+            Start-Sleep -Seconds 5
+            $events = @(Get-WinFIMLogEvent -StartTime $since -Id 7786, 7787 | Where-Object {
+                    $details = $_.Fields.Details
+                    $_.Fields.ValueName -eq $name -or ($_.Fields.ValueName -eq 'PendingFileRenameOperations' -and ($registered | Where-Object { $details -like "*$_*" }))
+                })
+            $found = @($events | ForEach-Object { $_.Fields.ValueName } | Sort-Object -Unique)
+        }
+        $events | Select-Object -First 4 | ForEach-Object { Write-Host "  $($_.Id) $($_.Fields.TargetObject) by $($_.Fields.ProcessName)" }
+        Write-Host "Live registry ${When}: $($found -join ', ') after $([int]((Get-Date) - $since).TotalSeconds) s"
     }
-    $events | Select-Object -First 4 | ForEach-Object { Write-Host "  $($_.Id) $($_.Fields.TargetObject) by $($_.Fields.ProcessName)" }
-    Write-Host "Live registry ${When}: $($found -join ', ') after $([int]((Get-Date) - $since).TotalSeconds) s"
-    Remove-ItemProperty $schannel $name -ErrorAction SilentlyContinue
+    finally { Remove-ItemProperty $schannel $name -ErrorAction SilentlyContinue }
     Assert ($found.Count -eq 2) "live registry monitoring works $When"
 }
 function Invoke-Installer([string[]]$Arguments) {
@@ -50,6 +57,7 @@ $policyExisted = Test-Path $policy
 if ($policyExisted -and @((Get-Item $policy).Property | Where-Object { $_ -in 'EnableScripts', 'ExecutionPolicy' }).Count) { throw 'This host already has a PowerShell execution policy.' }
 
 Assert-LiveRegistry 'before the upgrade'
+$firstEvent = (Get-WinFIMLogEvent -StartTime (Get-Date).AddDays(-1) -Id 7780, 7786, 7787, 7790 | Sort-Object TimeCreated | Select-Object -First 1).TimeCreated
 
 $ready = Join-Path ([IO.Path]::GetTempPath()) "winfimlog-reader-$([Guid]::NewGuid().ToString('N')).txt"
 # Windows loads the texts of a provider as an image resource (0x20) and data file (0x2).
@@ -85,6 +93,8 @@ try {
     Assert ((Get-Service WinFIMLog).Status -eq 'Running') 'the service runs after the upgrade'
     Assert (-not (Test-InUse $library)) 'the event provider was replaced'
     Assert-LiveRegistry 'after the upgrades'
+    $firstNow = (Get-WinFIMLogEvent -StartTime (Get-Date).AddDays(-1) -Id 7780, 7786, 7787, 7790 | Sort-Object TimeCreated | Select-Object -First 1).TimeCreated
+    Assert ($firstEvent -and $firstNow -eq $firstEvent) 'the upgrades keep all recorded events'
 
     # The installed program also removes its own file, which is in use too.
     $Executable = Join-Path $directory (Split-Path $Executable -Leaf)

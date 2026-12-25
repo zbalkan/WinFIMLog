@@ -36,7 +36,8 @@ Live notifications report changes faster than snapshots but do not prove
 completeness. A change that is made and undone between two snapshots can be
 missed. The process and user of a change are best effort and can be missing,
 especially after the process has ended. When WinFIMLog detects that notifications
-were lost, it reports a coverage gap as event 7791 and takes a new snapshot.
+were lost, it reports a coverage gap as event 7791. The next snapshot finds the
+changes that are still present.
 
 The repository is AGPL-3.0 licensed and consumes the separately licensed
 LGPL-2.1 `NtfsReader` component as a Git submodule; its licence is retained in

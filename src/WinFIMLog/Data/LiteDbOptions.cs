@@ -2,6 +2,6 @@
 {
     public class LiteDbOptions
     {
-        public string DatabasePath { get; set; }
+        public required string DatabasePath { get; set; }
     }
 }

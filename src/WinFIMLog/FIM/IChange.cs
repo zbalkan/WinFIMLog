@@ -4,7 +4,7 @@ namespace WinFIMLog.FIM
 {
     public interface IChange
     {
-        string ACLs { get; set; }
+        string? ACLs { get; set; }
 
         string AttributionConfidence { get; set; }
         string AttributionMethod { get; set; }

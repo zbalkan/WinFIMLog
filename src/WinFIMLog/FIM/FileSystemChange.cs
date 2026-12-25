@@ -11,15 +11,15 @@ namespace WinFIMLog.FIM
 {
     public class FileSystemChange : Change
     {
-        public string CurrentHash { get; set; }
+        public string CurrentHash { get; set; } = string.Empty;
         public long? CurrentSizeBytes { get; set; }
 
-        public string FullPath { get; set; }
+        public string FullPath { get; set; } = string.Empty;
 
         public string? NewPath { get; set; }
         public ObjectType ObjectType { get; set; }
         public string? OldPath { get; set; }
-        public string PreviousHash { get; set; }
+        public string PreviousHash { get; set; } = string.Empty;
         public long? PreviousSizeBytes { get; set; }
 
         /// <summary> Generates new file system change record from parameters </summary>

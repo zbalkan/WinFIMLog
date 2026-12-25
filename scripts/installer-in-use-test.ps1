@@ -103,6 +103,9 @@ try {
     # The events are evidence, so they stay unless their removal is requested.
     Assert ((Invoke-Installer 'uninstall') -eq 0) 'the uninstall without options succeeds'
     Assert ($output -match '--remove-events') 'the uninstall says where the events are'
+    $log = Join-Path $env:SystemRoot 'System32\winevt\Logs\DeltaZulu-WinFIMLog-Monitor%4Operational.evtx'
+    $kept = Get-WinEvent -Path $log -FilterXPath '*[System[EventID=7787]]' -MaxEvents 1
+    Assert ((Get-WinFIMLogFields $kept).TargetObject -like 'HK*') 'the events keep their named fields without an installation'
     Assert ((Invoke-Installer 'install', '--start') -eq 0) 'the new installation succeeds'
     $now = [Collections.Generic.HashSet[string]]::new([string[]]@(Get-RecordedEvent))
     $lost = @($recorded | Where-Object { -not $now.Contains($_) })

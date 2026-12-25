@@ -22,14 +22,14 @@ public sealed class LatestStateProjectionTests
         {
             using (var database = new LiteDatabase(databasePath))
             {
-                var older = FileChange("older-file", "C:\\Evidence.txt", DateTime.UtcNow.AddMinutes(-1), "old");
-                var newer = FileChange("newer-file", "c:\\evidence.txt", DateTime.UtcNow, "new");
+                var older = FileChange("older-file", "C:\\Evidence.txt", DateTimeOffset.UtcNow.AddMinutes(-1), "old");
+                var newer = FileChange("newer-file", "c:\\evidence.txt", DateTimeOffset.UtcNow, "new");
                 older.NormalizedEntity = string.Empty;
                 newer.NormalizedEntity = string.Empty;
                 database.GetCollection<FileSystemChange>("fileSystemChanges").InsertBulk([older, newer]);
 
-                var olderRegistry = RegistryChange("older-registry", "HKEY_LOCAL_MACHINE\\Software\\Vendor", DateTime.UtcNow.AddMinutes(-1));
-                var newerRegistry = RegistryChange("newer-registry", "hkey_local_machine\\software\\vendor", DateTime.UtcNow);
+                var olderRegistry = RegistryChange("older-registry", "HKEY_LOCAL_MACHINE\\Software\\Vendor", DateTimeOffset.UtcNow.AddMinutes(-1));
+                var newerRegistry = RegistryChange("newer-registry", "hkey_local_machine\\software\\vendor", DateTimeOffset.UtcNow);
                 olderRegistry.NormalizedEntity = string.Empty;
                 newerRegistry.NormalizedEntity = string.Empty;
                 database.GetCollection<RegistryChange>("registryChanges").InsertBulk([olderRegistry, newerRegistry]);
@@ -64,9 +64,9 @@ public sealed class LatestStateProjectionTests
         using var context = CreateContext(databasePath);
         try
         {
-            context.FileSystemChanges.Insert(FileChange("old", "C:\\old.txt", DateTime.UtcNow.AddSeconds(-1), "same"));
+            context.FileSystemChanges.Insert(FileChange("old", "C:\\old.txt", DateTimeOffset.UtcNow.AddSeconds(-1), "same"));
             var fileBuffer = new FileSystemChangeBuffer();
-            var renamed = FileChange("rename", "C:\\new.txt", DateTime.UtcNow, "same");
+            var renamed = FileChange("rename", "C:\\new.txt", DateTimeOffset.UtcNow, "same");
             renamed.OldPath = "C:\\old.txt";
             renamed.NewPath = "C:\\new.txt";
             await fileBuffer.Add(renamed);
@@ -95,8 +95,8 @@ public sealed class LatestStateProjectionTests
         {
             var fileBuffer = new FileSystemChangeBuffer();
             var registryBuffer = new RegistryChangeBuffer();
-            await fileBuffer.Add(FileChange("first", "C:\\Evidence.txt", DateTime.UtcNow.AddSeconds(-1), "one"));
-            await fileBuffer.Add(FileChange("second", "c:\\evidence.txt", DateTime.UtcNow, "two"));
+            await fileBuffer.Add(FileChange("first", "C:\\Evidence.txt", DateTimeOffset.UtcNow.AddSeconds(-1), "one"));
+            await fileBuffer.Add(FileChange("second", "c:\\evidence.txt", DateTimeOffset.UtcNow, "two"));
             var consumer = Consumer(fileBuffer, registryBuffer, context);
 
             Assert.IsTrue(consumer.ProcessChanges());
@@ -119,13 +119,13 @@ public sealed class LatestStateProjectionTests
         {
             using (var seed = CreateContext(databasePath))
             {
-                seed.FileSystemChanges.Insert(FileChange("old", "C:\\Evidence.txt", DateTime.UtcNow.AddMinutes(-1), "old"));
-                seed.FileSystemChanges.Insert(FileChange("other", "C:\\Other.txt", DateTime.UtcNow, "other"));
+                seed.FileSystemChanges.Insert(FileChange("old", "C:\\Evidence.txt", DateTimeOffset.UtcNow.AddMinutes(-1), "old"));
+                seed.FileSystemChanges.Insert(FileChange("other", "C:\\Other.txt", DateTimeOffset.UtcNow, "other"));
             }
 
             using var context = CreateContext(databasePath);
             var fileBuffer = new FileSystemChangeBuffer();
-            await fileBuffer.Add(FileChange("new", "c:\\evidence.txt", DateTime.UtcNow, "new"));
+            await fileBuffer.Add(FileChange("new", "c:\\evidence.txt", DateTimeOffset.UtcNow, "new"));
             var consumer = Consumer(fileBuffer, new RegistryChangeBuffer(), context);
 
             Assert.IsTrue(consumer.ProcessChanges());
@@ -148,7 +148,7 @@ public sealed class LatestStateProjectionTests
     private static LiteDbContext CreateContext(string databasePath) =>
         new(Options.Create(new LiteDbOptions { DatabasePath = databasePath }));
 
-    private static FileSystemChange FileChange(string id, string entity, DateTime when, string hash) => new()
+    private static FileSystemChange FileChange(string id, string entity, DateTimeOffset when, string hash) => new()
     {
         Id = id,
         Entity = entity,
@@ -162,7 +162,7 @@ public sealed class LatestStateProjectionTests
         SourceComputer = "test"
     };
 
-    private static RegistryChange RegistryChange(string id, string entity, DateTime when) => new()
+    private static RegistryChange RegistryChange(string id, string entity, DateTimeOffset when) => new()
     {
         Id = id,
         Entity = entity,

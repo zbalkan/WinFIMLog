@@ -14,17 +14,20 @@ namespace WinFIMLog.Events
         string ScopeHash,
         IReadOnlyDictionary<string, object?> Fields)
     {
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
 
+        /// <param name="occurredAt">When it happened. Without it, the record describes the present moment.</param>
         public static EventContract Create(ushort eventId, string recordType, string recordId,
-            string scopeHash, IReadOnlyDictionary<string, object?> fields)
+            string scopeHash, IReadOnlyDictionary<string, object?> fields, DateTimeOffset? occurredAt = null)
         {
             EventIdCatalog.Validate(eventId, recordType);
-            return new(CurrentSchemaVersion, eventId, recordType, DateTimeOffset.UtcNow, recordId,
+            return new(CurrentSchemaVersion, eventId, recordType,
+                (occurredAt ?? DateTimeOffset.UtcNow).ToUniversalTime(), recordId,
                 scopeHash, fields);
         }
 
-        public static bool IsSupported(int schemaVersion) => schemaVersion == CurrentSchemaVersion;
+        /// <remarks>Version 2 only adds a field at the end, which stays empty for a record of version 1.</remarks>
+        public static bool IsSupported(int schemaVersion) => schemaVersion is 1 or CurrentSchemaVersion;
     }
 
     /// <summary>Renders the values of named event fields.</summary>
@@ -85,10 +88,10 @@ namespace WinFIMLog.Events
                     buffer.Append(number);
                     break;
                 case DateTime timestamp:
-                    buffer.Append(timestamp);
+                    buffer.Append(timestamp.ToUniversalTime());
                     break;
                 case DateTimeOffset timestamp:
-                    buffer.Append(timestamp);
+                    buffer.Append(timestamp.ToUniversalTime());
                     break;
                 default:
                     AppendText(ref buffer, value.ToString() ?? string.Empty);

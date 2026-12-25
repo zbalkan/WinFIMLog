@@ -54,7 +54,8 @@ try {
     $fields = Get-WinFIMLogFields $plain
     Write-Host ($plain.ToXml())
     Write-Host "MESSAGE: $($plain.Message)"
-    Assert ($fields.Count -eq 22) 'event has all 22 named fields'
+    Assert ($fields.Count -eq 23) 'event has all 23 named fields'
+    Assert ($fields.OccurredAtSource -eq 'KernelEvent') 'the time comes from the kernel'
     Assert ($fields.TargetObject -match '^HKU\\.+\\Run\\' -and $fields.TargetObject.EndsWith("\$($names[0])") -and $fields.Details.StartsWith('"C:\up.exe" --silent')) 'key and data are stored as written'
     Assert ($fields.EvidenceMissingReason -eq '' -and $fields.RecordId -ne '') 'a missing value is empty'
     Assert ($fields.Image -eq (Get-Process -Id $PID).Path) 'Image is the full path of this process'
@@ -318,7 +319,7 @@ try {
     finally { Unregister-ScheduledTask $largest -Confirm:$false }
     Assert ([bool]$record) 'the largest possible event is stored'
     $stored = Get-WinFIMLogFields $record
-    Assert ($stored.Count -eq 25 -and $stored.TargetFilename.Length -eq 4096 -and $stored.User.Length -eq 4096) 'the largest event is complete'
+    Assert ($stored.Count -eq 26 -and $stored.TargetFilename.Length -eq 4096 -and $stored.User.Length -eq 4096) 'the largest event is complete'
 
     # Events are evidence, so ordinary users must not be able to write them. Administrators can:
     # Windows does not enforce the channel permission against them.

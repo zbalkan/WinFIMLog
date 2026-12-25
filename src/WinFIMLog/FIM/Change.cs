@@ -29,7 +29,11 @@ namespace WinFIMLog.FIM
 
         public ConfigChangeType ConfigChangeType { get; set; }
 
-        public DateTime DateTime { get; set; }
+        /// <summary>When the change happened, in UTC.</summary>
+        public DateTimeOffset DateTime { get; set; }
+
+        /// <summary>How that time is known.</summary>
+        public string DateTimeSource { get; set; } = EventTime.Notification;
 
         public string Entity
         {

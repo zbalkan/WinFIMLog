@@ -1,0 +1,82 @@
+#Requires -RunAsAdministrator
+# Checks the times in the events of the installed service while the time zone and the clock change.
+# It changes both on this computer and restores them, so run it only on a test computer.
+param([int]$TimeoutSeconds = 90)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'WinFIMLogEvents.ps1')
+function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { throw "FAILED: $Message" }; Write-Host "ok: $Message" }
+
+$run = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+$prefix = "winfimlog-time-$([Guid]::NewGuid().ToString('N'))"
+$files = Join-Path $env:SystemRoot "System32\$prefix"
+# The log is searched by position, because its times change with the clock.
+$script:last = (Get-WinFIMLogEvent -MaxEvents 1).RecordId
+
+function Wait-Finding([string]$Name) {
+    $waited = [Diagnostics.Stopwatch]::StartNew()
+    while ($waited.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        $query = "*[System[EventRecordID>$last and (EventID=7776 or EventID=7787)]]"
+        foreach ($event in Get-WinEvent -LogName $WinFIMLogChannel -FilterXPath $query -ErrorAction SilentlyContinue) {
+            $fields = Get-WinFIMLogFields $event
+            if ($fields.ValueName -eq $Name -or $fields.TargetFilename -like "*\$Name.txt") { return $fields }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "No finding arrived for '$Name'."
+}
+
+function Assert-FindingTime([string]$Step) {
+    # Findings must show when the change happened, however long their handling takes.
+    $tolerance = [TimeSpan]::FromMilliseconds(100)
+    $wrong = foreach ($kind in 'registry', 'file') {
+        $name = "$prefix-$kind-$($Step -replace '\W', '-')"
+        $before = [DateTimeOffset]::UtcNow
+        if ($kind -eq 'registry') { Set-ItemProperty $run $name 'x' } else { [IO.File]::WriteAllText((Join-Path $env:SystemRoot "System32\$name.txt"), 'x') }
+        $after = [DateTimeOffset]::UtcNow
+        $fields = Wait-Finding $name
+        if ($fields.OccurredAtSource -ne $(if ($kind -eq 'registry') { 'KernelEvent' } else { 'Notification' })) { "$kind OccurredAtSource" }
+        foreach ($field in 'OccurredAt', 'AttributionSourceTimestamp') {
+            $time = [DateTimeOffset]::Parse($fields[$field], [cultureinfo]::InvariantCulture)
+            $good = $time -ge $before - $tolerance -and $time -le $after + $tolerance -and $time.Offset -eq [TimeSpan]::Zero
+            Write-Host "$Step, $kind, ${field}: $($fields[$field]), $([Math]::Round(($time - $before).TotalMilliseconds)) ms after the start of the change, $($fields.OccurredAtSource)"
+            if (-not $good) { "$kind $field" }
+        }
+    }
+    if ($wrong) { $script:failures += "${Step}: $($wrong -join ', ')" }
+}
+
+function Move-Clock([TimeSpan]$By) { [void](Set-Date -Date ([DateTime]::Now + $By)) }
+
+$failures = @()
+$zone = (tzutil.exe /g)
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$began = [DateTime]::UtcNow
+# Windows would otherwise correct the clock in the middle of a step.
+$timeServices = @(Get-Service W32Time, vmictimesync -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running')
+try {
+    $timeServices | Stop-Service -Force -ErrorAction SilentlyContinue
+    Assert-FindingTime 'normal'
+    tzutil.exe /s 'Tonga Standard Time'
+    [TimeZoneInfo]::ClearCachedData()
+    Assert-FindingTime 'another time zone'
+    # The service reads the time zone when it starts.
+    Restart-Service WinFIMLog
+    Start-Sleep -Seconds 15
+    Assert-FindingTime 'restart in another time zone'
+    Move-Clock ([TimeSpan]::FromMinutes(20))
+    Assert-FindingTime 'clock set forward'
+    Move-Clock ([TimeSpan]::FromMinutes(-50))
+    Assert-FindingTime 'clock set back'
+}
+finally {
+    tzutil.exe /s $zone
+    [TimeZoneInfo]::ClearCachedData()
+    [void](Set-Date -Date ($began + $clock.Elapsed).ToLocalTime())
+    $timeServices | Start-Service -ErrorAction SilentlyContinue
+    Get-Item $run | ForEach-Object Property | Where-Object { $_ -like "$prefix*" } | ForEach-Object { Remove-ItemProperty $run $_ }
+    Remove-Item "$files*" -Force -ErrorAction SilentlyContinue
+}
+$failures | ForEach-Object { Write-Host "WRONG TIME: $_" }
+Assert (-not $failures) 'findings show in UTC when the change happened'
+Write-Host 'Event time test passed.' -ForegroundColor Green
+exit 0

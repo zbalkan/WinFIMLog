@@ -13,7 +13,8 @@ namespace WinFIMLog.Tests;
 [TestClass]
 public sealed class OptionalAttributionTests
 {
-    private static readonly DateTimeOffset Started = new(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan Started = TimeSpan.FromMinutes(1);
+    private static TimeSpan After(int seconds) => Started + TimeSpan.FromSeconds(seconds);
     private static readonly IReadOnlyDictionary<short, OpCode> OpCodesByValue = CreateOpCodeMap();
 
     [TestMethod]
@@ -65,11 +66,11 @@ public sealed class OptionalAttributionTests
         var store = new ProcessInstanceStore();
         store.Record(new ProcessInstanceEvidence(321, "first", Started));
 
-        store.End(321, Started.AddSeconds(10));
+        store.End(321, After(10));
 
-        Assert.IsTrue(store.TryResolve(321, Started.AddSeconds(10), out var process));
+        Assert.IsTrue(store.TryResolve(321, After(10), out var process));
         Assert.AreEqual("first", process.ProcessName);
-        Assert.IsFalse(store.TryResolve(321, Started.AddSeconds(11), out _));
+        Assert.IsFalse(store.TryResolve(321, After(11), out _));
     }
 
     [TestMethod]
@@ -80,10 +81,10 @@ public sealed class OptionalAttributionTests
 
         store.MarkUncertain();
 
-        Assert.IsTrue(store.TryResolve(321, Started.AddSeconds(1), out var process));
+        Assert.IsTrue(store.TryResolve(321, After(1), out var process));
         Assert.IsTrue(process.Uncertain);
-        store.Record(new ProcessInstanceEvidence(321, "second", Started.AddSeconds(2)));
-        Assert.IsTrue(store.TryResolve(321, Started.AddSeconds(3), out process));
+        store.Record(new ProcessInstanceEvidence(321, "second", After(2)));
+        Assert.IsTrue(store.TryResolve(321, After(3), out process));
         Assert.IsFalse(process.Uncertain);
     }
 
@@ -92,23 +93,23 @@ public sealed class OptionalAttributionTests
     {
         var store = new ProcessInstanceStore();
         store.Record(new ProcessInstanceEvidence(321, "first", Started));
-        store.End(321, Started.AddSeconds(10));
-        store.Record(new ProcessInstanceEvidence(321, "second", Started.AddSeconds(20)));
+        store.End(321, After(10));
+        store.Record(new ProcessInstanceEvidence(321, "second", After(20)));
 
         // A late stop event of the first process must not end the second one.
-        store.End(321, Started.AddSeconds(10));
+        store.End(321, After(10));
 
-        Assert.IsFalse(store.TryResolve(321, Started.AddSeconds(15), out _));
-        Assert.IsTrue(store.TryResolve(321, Started.AddSeconds(30), out var process));
+        Assert.IsFalse(store.TryResolve(321, After(15), out _));
+        Assert.IsTrue(store.TryResolve(321, After(30), out var process));
         Assert.AreEqual("second", process.ProcessName);
-        Assert.IsFalse(store.TryResolve(322, Started.AddSeconds(30), out _));
+        Assert.IsFalse(store.TryResolve(322, After(30), out _));
     }
 
     [TestMethod]
     public void Process_from_before_the_trace_explains_every_later_event()
     {
         var store = new ProcessInstanceStore();
-        store.Record(new ProcessInstanceEvidence(321, "running", DateTimeOffset.MinValue));
+        store.Record(new ProcessInstanceEvidence(321, "running", TimeSpan.MinValue));
 
         Assert.IsTrue(store.TryResolve(321, Started, out _));
     }

@@ -54,7 +54,7 @@ namespace WinFIMLog.FIM
                 ChangeCategory = category,
                 ConfigChangeType = ConfigChangeType.FileSystem,
                 Entity = path,
-                DateTime = DateTime.Now,
+                DateTime = DateTimeOffset.UtcNow,
                 ObjectType = objectType,
                 FullPath = path,
                 SourceComputer = Environment.MachineName,

@@ -16,7 +16,7 @@ public static class RawEvent {
     if (error != 0) return error;
     var payload = string.Join("\0", values) + "\0";
     var data = new V { Pointer = Marshal.StringToHGlobalUni(payload), Size = (uint)payload.Length * 2 };
-    var descriptor = new D { Id = id, Version = 1, Channel = 16, Level = 4, Keyword = 0x8000000000000000 };
+    var descriptor = new D { Id = id, Version = 2, Channel = 16, Level = 4, Keyword = 0x8000000000000000 };
     error = EventWrite(handle, ref descriptor, 1, ref data);
     Marshal.FreeHGlobal(data.Pointer); EventUnregister(handle);
     return error;
@@ -27,7 +27,7 @@ foreach ($length in $ValueLength) {
     $long = 'x' * $length
     # Field order of the FileSystemFinding template, with every other field at a realistic maximum.
     $values = @('2026-12-24T12:00:00.0000000+00:00', "$RecordId-$length", ('s' * 71), 'RenamedOrMoved', $long, $long, 'ReparsePoint',
-        ('h' * 64), ('h' * 64), ('1' * 19), ('1' * 19), $long, $long) + @('m' * 32) * 7 + @(('1' * 10), ('p' * 255), $long, ('S' * 184), $long)
+        ('h' * 64), ('h' * 64), ('1' * 19), ('1' * 19), $long, $long) + @('m' * 32) * 7 + @(('1' * 10), ('p' * 255), $long, ('S' * 184), $long, 'Notification')
     $result = [RawEvent]::Write('6B0C1F3E-6C0F-4F0B-9D0B-6D7E0B6B7A51', 7777, $values)
     "length $length, payload $(2 * (($values -join '0').Length + 1)) bytes, result $result" | Add-Content $ResultPath
     Start-Sleep -Milliseconds 1200

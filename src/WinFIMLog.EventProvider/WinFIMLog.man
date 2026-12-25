@@ -55,6 +55,7 @@
             <data name="Image" inType="win:UnicodeString" />
             <data name="UserSid" inType="win:UnicodeString" />
             <data name="User" inType="win:UnicodeString" />
+            <data name="OccurredAtSource" inType="win:UnicodeString" />
           </template>
           <template tid="RegistryFinding">
             <data name="OccurredAt" inType="win:UnicodeString" />
@@ -79,6 +80,7 @@
             <data name="Image" inType="win:UnicodeString" />
             <data name="UserSid" inType="win:UnicodeString" />
             <data name="User" inType="win:UnicodeString" />
+            <data name="OccurredAtSource" inType="win:UnicodeString" />
           </template>
           <template tid="BaselineFinding">
             <data name="OccurredAt" inType="win:UnicodeString" />
@@ -91,6 +93,7 @@
             <data name="PreviousPath" inType="win:UnicodeString" />
             <data name="CurrentPath" inType="win:UnicodeString" />
             <data name="DetectedAt" inType="win:UnicodeString" />
+            <data name="OccurredAtSource" inType="win:UnicodeString" />
           </template>
           <template tid="Health">
             <data name="OccurredAt" inType="win:UnicodeString" />
@@ -177,23 +180,23 @@
           </template>
         </templates>
         <events>
-          <event value="7770" version="1" symbol="ServiceError" channel="Operational" level="win:Error" template="ServiceMessage" message="$(string.Event.7770)" />
-          <event value="7771" version="1" symbol="ServiceWarning" channel="Operational" level="win:Warning" template="ServiceMessage" message="$(string.Event.7771)" />
-          <event value="7776" version="1" symbol="FileSystemCreated" channel="Operational" level="win:Informational" template="FileSystemFinding" message="$(string.Event.7776)" />
-          <event value="7777" version="1" symbol="FileSystemChanged" channel="Operational" level="win:Informational" template="FileSystemFinding" message="$(string.Event.7777)" />
-          <event value="7778" version="1" symbol="FileSystemDeleted" channel="Operational" level="win:Informational" template="FileSystemFinding" message="$(string.Event.7778)" />
-          <event value="7780" version="1" symbol="ServiceInformation" channel="Operational" level="win:Informational" template="ServiceMessage" message="$(string.Event.7780)" />
-          <event value="7786" version="1" symbol="RegistryCreated" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Event.7786)" />
-          <event value="7787" version="1" symbol="RegistryChanged" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Event.7787)" />
-          <event value="7788" version="1" symbol="RegistryDeleted" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Event.7788)" />
-          <event value="7790" version="1" symbol="HealthEvent" channel="Operational" level="win:Informational" template="Health" message="$(string.Event.7790)" />
-          <event value="7791" version="1" symbol="CoverageGapEvent" channel="Operational" level="win:Error" template="CoverageGap" message="$(string.Event.7791)" />
-          <event value="7792" version="1" symbol="SourceRecoveredEvent" channel="Operational" level="win:Informational" template="SourceRecovered" message="$(string.Event.7792)" />
-          <event value="7793" version="1" symbol="SinkFailureEvent" channel="Operational" level="win:Error" template="SinkFailure" message="$(string.Event.7793)" />
-          <event value="7794" version="1" symbol="ConfigurationChangedEvent" channel="Operational" level="win:Warning" template="ConfigurationChanged" message="$(string.Event.7794)" />
-          <event value="7795" version="1" symbol="BaselineFindingEvent" channel="Operational" level="win:Warning" template="BaselineFinding" message="$(string.Event.7795)" />
-          <event value="7797" version="1" symbol="SecurityAuditAttributionEvent" channel="Operational" level="win:Informational" template="SecurityAuditAttribution" message="$(string.Event.7797)" />
-          <event value="7798" version="1" symbol="TpmIntegrityUnavailableEvent" channel="Operational" level="win:Error" template="TpmIntegrityUnavailable" message="$(string.Event.7798)" />
+          <event value="7770" version="2" symbol="ServiceError" channel="Operational" level="win:Error" template="ServiceMessage" message="$(string.Event.7770)" />
+          <event value="7771" version="2" symbol="ServiceWarning" channel="Operational" level="win:Warning" template="ServiceMessage" message="$(string.Event.7771)" />
+          <event value="7776" version="2" symbol="FileSystemCreated" channel="Operational" level="win:Informational" template="FileSystemFinding" message="$(string.Event.7776)" />
+          <event value="7777" version="2" symbol="FileSystemChanged" channel="Operational" level="win:Informational" template="FileSystemFinding" message="$(string.Event.7777)" />
+          <event value="7778" version="2" symbol="FileSystemDeleted" channel="Operational" level="win:Informational" template="FileSystemFinding" message="$(string.Event.7778)" />
+          <event value="7780" version="2" symbol="ServiceInformation" channel="Operational" level="win:Informational" template="ServiceMessage" message="$(string.Event.7780)" />
+          <event value="7786" version="2" symbol="RegistryCreated" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Event.7786)" />
+          <event value="7787" version="2" symbol="RegistryChanged" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Event.7787)" />
+          <event value="7788" version="2" symbol="RegistryDeleted" channel="Operational" level="win:Informational" template="RegistryFinding" message="$(string.Event.7788)" />
+          <event value="7790" version="2" symbol="HealthEvent" channel="Operational" level="win:Informational" template="Health" message="$(string.Event.7790)" />
+          <event value="7791" version="2" symbol="CoverageGapEvent" channel="Operational" level="win:Error" template="CoverageGap" message="$(string.Event.7791)" />
+          <event value="7792" version="2" symbol="SourceRecoveredEvent" channel="Operational" level="win:Informational" template="SourceRecovered" message="$(string.Event.7792)" />
+          <event value="7793" version="2" symbol="SinkFailureEvent" channel="Operational" level="win:Error" template="SinkFailure" message="$(string.Event.7793)" />
+          <event value="7794" version="2" symbol="ConfigurationChangedEvent" channel="Operational" level="win:Warning" template="ConfigurationChanged" message="$(string.Event.7794)" />
+          <event value="7795" version="2" symbol="BaselineFindingEvent" channel="Operational" level="win:Warning" template="BaselineFinding" message="$(string.Event.7795)" />
+          <event value="7797" version="2" symbol="SecurityAuditAttributionEvent" channel="Operational" level="win:Informational" template="SecurityAuditAttribution" message="$(string.Event.7797)" />
+          <event value="7798" version="2" symbol="TpmIntegrityUnavailableEvent" channel="Operational" level="win:Error" template="TpmIntegrityUnavailable" message="$(string.Event.7798)" />
         </events>
       </provider>
     </events>

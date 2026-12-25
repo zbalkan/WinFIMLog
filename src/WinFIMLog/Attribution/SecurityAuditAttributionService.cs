@@ -133,7 +133,7 @@ namespace WinFIMLog.Attribution
                         ["OldValue"] = data.GetValueOrDefault("OldValue"),
                         ["NewValue"] = data.GetValueOrDefault("NewValue"),
                         ["NativeEvidence"] = xml
-                    }));
+                    }, record?.TimeCreated is { } created ? new DateTimeOffset(created.ToUniversalTime()) : null));
             }
             catch (Exception exception)
             {

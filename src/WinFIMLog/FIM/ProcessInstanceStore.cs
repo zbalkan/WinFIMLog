@@ -19,7 +19,7 @@ namespace WinFIMLog.FIM
         public bool RundownComplete { get; private set; }
 
         /// <summary>Ends a process. It stays available for file events from before its end.</summary>
-        public void End(int processId, DateTimeOffset endedAt)
+        public void End(int processId, TimeSpan endedAt)
         {
             if (instances.TryGetValue(processId, out var instance) && instance.EndedAt is null &&
                 instance.StartedAt <= endedAt)
@@ -43,21 +43,22 @@ namespace WinFIMLog.FIM
         public void Record(ProcessInstanceEvidence evidence) => instances[evidence.ProcessId] = evidence;
 
         /// <summary>Finds the process that had the ID at the given time.</summary>
-        public bool TryResolve(int processId, DateTimeOffset at, out ProcessInstanceEvidence evidence) =>
+        public bool TryResolve(int processId, TimeSpan at, out ProcessInstanceEvidence evidence) =>
             instances.TryGetValue(processId, out evidence!) &&
             evidence.StartedAt <= at && (evidence.EndedAt is not { } end || at <= end);
     }
 
+    /// <remarks>Times count from the start of the event session.</remarks>
     /// <param name="StartedAt">
     /// Start of the process, or the lowest time for one that was already running when tracing started.
     /// </param>
     public sealed record ProcessInstanceEvidence(
         int ProcessId,
         string ProcessName,
-        DateTimeOffset StartedAt,
+        TimeSpan StartedAt,
         string? Username = null,
         string? UserSid = null,
         string? Image = null,
-        DateTimeOffset? EndedAt = null,
+        TimeSpan? EndedAt = null,
         bool Uncertain = false);
 }

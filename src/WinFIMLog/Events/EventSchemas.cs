@@ -25,7 +25,7 @@ namespace WinFIMLog.Events
                 "PreviousSizeBytes", "CurrentAcl", "PreviousAcl", "RenameCorrelationMethod",
                 "RenameCorrelationConfidence", "AttributionStatus", "AttributionMethod",
                 "AttributionConfidence", "AttributionSourceTimestamp", "AttributionMissingReason",
-                "ProcessId", "ProcessName", "Image", "UserSid", "User"
+                "ProcessId", "ProcessName", "Image", "UserSid", "User", "OccurredAtSource"
             ],
             ["RegistryFinding"] =
             [
@@ -33,12 +33,12 @@ namespace WinFIMLog.Events
                 "ValueName", "Details", "EvidenceStatus", "EvidenceMissingReason", "CurrentAcl",
                 "PreviousAcl", "AttributionStatus", "AttributionMethod", "AttributionConfidence",
                 "AttributionSourceTimestamp", "AttributionMissingReason", "ProcessId",
-                "ProcessName", "Image", "UserSid", "User"
+                "ProcessName", "Image", "UserSid", "User", "OccurredAtSource"
             ],
             ["BaselineFinding"] =
             [
                 "OccurredAt", RecordIdField, "ScopeHash", "BaselineId", "Source", "Operation",
-                "Identity", "PreviousPath", "CurrentPath", "DetectedAt"
+                "Identity", "PreviousPath", "CurrentPath", "DetectedAt", "OccurredAtSource"
             ],
             ["Health"] =
             [

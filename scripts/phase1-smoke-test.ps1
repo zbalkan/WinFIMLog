@@ -56,7 +56,7 @@ $missing = @(7776,7777,7778,7786,7787,7788 | Where-Object { $_ -notin $found })
 if ($missing.Count) { throw "Phase 1 smoke test missed event IDs: $($missing -join ', '). Verify the smoke directory and HKCU Run key are monitored." }
 foreach ($record in $events) {
   $object = if ($record.Id -lt 7780) { $record.Fields.TargetFilename } else { $record.Fields.TargetObject }
-  if (-not $object -or -not $record.Fields.RecordId -or $record.Version -ne 1) { throw "Event $($record.Id) does not follow the version 1 contract." }
+  if (-not $object -or -not $record.Fields.RecordId -or $record.Version -ne 2) { throw "Event $($record.Id) does not follow the version 2 contract." }
   if (-not $record.Message.Contains($object)) { throw "The readable text of event $($record.Id) does not name the changed object." }
 }
 $rename = $events | Where-Object { $_.Id -eq 7777 -and $_.Fields.Operation -eq 'RenamedOrMoved' -and $_.Fields.PreviousFilename -eq $file -and $_.Fields.TargetFilename -eq $renamed -and $_.Fields.RenameCorrelationMethod -eq 'RuntimeAdjacentBufferPair' -and $_.Fields.RenameCorrelationConfidence -eq 'Low' }

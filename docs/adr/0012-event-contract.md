@@ -14,7 +14,7 @@ readable message is not: its wording may change in any release, so rules must us
 | Provider | `DeltaZulu-WinFIMLog-Monitor` |
 | Provider GUID | `{6B0C1F3E-6C0F-4F0B-9D0B-6D7E0B6B7A51}` |
 | Channel | `DeltaZulu-WinFIMLog-Monitor/Operational` |
-| Event version | `1` |
+| Event version | `2` |
 
 A new field is added at the end of a template together with a higher event version. Existing fields
 will not change name, position or meaning.
@@ -44,14 +44,14 @@ will not change name, position or meaning.
 
 ### Fields
 
-Every event starts with `OccurredAt` (UTC) and `RecordId` (stable identifier for deduplication).
+Every event starts with `OccurredAt` (UTC, see [Time](0020-time.md)) and `RecordId` (stable identifier for deduplication).
 All except service messages continue with `ScopeHash`, the identity of the effective scope.
 
 | ID | Record type | Further fields |
 |---|---|---|
-| 7776, 7777, 7778 | FileSystemFinding | `Operation`, `TargetFilename`, `PreviousFilename`, `ObjectType`, `CurrentHash`, `PreviousHash`, `CurrentSizeBytes`, `PreviousSizeBytes`, `CurrentAcl`, `PreviousAcl`, `RenameCorrelationMethod`, `RenameCorrelationConfidence`, `AttributionStatus`, `AttributionMethod`, `AttributionConfidence`, `AttributionSourceTimestamp`, `AttributionMissingReason`, `ProcessId`, `ProcessName`, `Image`, `UserSid`, `User` |
-| 7786, 7787, 7788 | RegistryFinding | `Operation`, `TargetObject`, `Hive`, `ValueName`, `Details`, `EvidenceStatus`, `EvidenceMissingReason`, `CurrentAcl`, `PreviousAcl`, `AttributionStatus`, `AttributionMethod`, `AttributionConfidence`, `AttributionSourceTimestamp`, `AttributionMissingReason`, `ProcessId`, `ProcessName`, `Image`, `UserSid`, `User` |
-| 7795 | BaselineFinding | `BaselineId`, `Source`, `Operation`, `Identity`, `PreviousPath`, `CurrentPath`, `DetectedAt` |
+| 7776, 7777, 7778 | FileSystemFinding | `Operation`, `TargetFilename`, `PreviousFilename`, `ObjectType`, `CurrentHash`, `PreviousHash`, `CurrentSizeBytes`, `PreviousSizeBytes`, `CurrentAcl`, `PreviousAcl`, `RenameCorrelationMethod`, `RenameCorrelationConfidence`, `AttributionStatus`, `AttributionMethod`, `AttributionConfidence`, `AttributionSourceTimestamp`, `AttributionMissingReason`, `ProcessId`, `ProcessName`, `Image`, `UserSid`, `User`, `OccurredAtSource` |
+| 7786, 7787, 7788 | RegistryFinding | `Operation`, `TargetObject`, `Hive`, `ValueName`, `Details`, `EvidenceStatus`, `EvidenceMissingReason`, `CurrentAcl`, `PreviousAcl`, `AttributionStatus`, `AttributionMethod`, `AttributionConfidence`, `AttributionSourceTimestamp`, `AttributionMissingReason`, `ProcessId`, `ProcessName`, `Image`, `UserSid`, `User`, `OccurredAtSource` |
+| 7795 | BaselineFinding | `BaselineId`, `Source`, `Operation`, `Identity`, `PreviousPath`, `CurrentPath`, `DetectedAt`, `OccurredAtSource` |
 | 7790 | Health | `QueueDepth`, `OldestItemAgeMs`, `Accepted`, `Processed`, `Dropped`, `EnrichmentFailures`, `FileSystemSnapshotRunning`, `FileSystemSnapshotFailures`, `FileSystemSnapshotLastSuccess`, `FileSystemSnapshotLastDurationMs`, `RegistrySnapshotRunning`, `RegistrySnapshotFailures`, `RegistrySnapshotLastSuccess`, `RegistrySnapshotLastDurationMs`, `EventOutboxPending`, `EventOutboxOldestAgeMs`, `DatabaseBytes`, `DatabaseVolumeFreeBytes` |
 | 7791 | CoverageGap | `Source`, `Scope`, `Reason`, `LostCount` |
 | 7792 | SourceRecovered | `Source`, `Scope`, `Action` |

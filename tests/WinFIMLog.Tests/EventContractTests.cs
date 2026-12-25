@@ -19,12 +19,14 @@ public sealed class EventContractTests
         yield return [true, "true"];
         yield return [new DateTime(2026, 8, 17, 12, 34, 56, DateTimeKind.Utc), "2026-08-17T12:34:56.0000000Z"];
         yield return [new DateTimeOffset(2026, 8, 17, 12, 34, 56, TimeSpan.Zero), "2026-08-17T12:34:56.0000000+00:00"];
+        yield return [new DateTimeOffset(2026, 8, 17, 12, 34, 56, TimeSpan.FromHours(3)), "2026-08-17T09:34:56.0000000+00:00"];
     }
 
     [TestMethod]
     [DataRow(0, false)]
     [DataRow(1, true)]
-    [DataRow(2, false)]
+    [DataRow(2, true)]
+    [DataRow(3, false)]
     public void Consumers_have_an_explicit_version_rule(int version, bool expected) =>
         Assert.AreEqual(expected, EventContract.IsSupported(version));
 

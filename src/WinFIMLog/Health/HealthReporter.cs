@@ -30,11 +30,11 @@ namespace WinFIMLog.Health
                 ["EnrichmentFailures"] = metrics.EnrichmentFailures,
                 ["FileSystemSnapshotRunning"] = snapshots.FileSystemRunning,
                 ["FileSystemSnapshotFailures"] = snapshots.FileSystemFailures,
-                ["FileSystemSnapshotLastSuccess"] = snapshots.FileSystemLastSuccess,
+                ["FileSystemSnapshotLastSuccess"] = Text(snapshots.FileSystemLastSuccess),
                 ["FileSystemSnapshotLastDurationMs"] = snapshots.FileSystemLastDuration.TotalMilliseconds,
                 ["RegistrySnapshotRunning"] = snapshots.RegistryRunning,
                 ["RegistrySnapshotFailures"] = snapshots.RegistryFailures,
-                ["RegistrySnapshotLastSuccess"] = snapshots.RegistryLastSuccess,
+                ["RegistrySnapshotLastSuccess"] = Text(snapshots.RegistryLastSuccess),
                 ["RegistrySnapshotLastDurationMs"] = snapshots.RegistryLastDuration.TotalMilliseconds,
                 ["EventOutboxPending"] = outbox.PendingCount,
                 ["EventOutboxOldestAgeMs"] = outbox.OldestPending is { } oldest
@@ -68,6 +68,9 @@ namespace WinFIMLog.Health
             }
             catch { return null; }
         }
+
+        // The database would cut a time to milliseconds, so the outbox gets the final text.
+        private static string? Text(DateTimeOffset? time) => time is null ? null : EventFieldFormatter.FormatValue(time);
 
         private void Write(HealthEventId id, string type, IReadOnlyDictionary<string, object?> fields, bool error = false)
         {

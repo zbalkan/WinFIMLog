@@ -17,7 +17,7 @@ namespace WinFIMLog.FIM
 
         /// <param name="written">What the call wrote, or null when that is unknown or nothing was written.</param>
         internal RegistryChange(RegistryTraceData data, string fullName, RegistryValueWrite? written,
-            ProcessTracker processes)
+            ProcessTracker processes, EventTime time)
         {
             Id = Ulid.NewUlid().ToString();
             EventName = data.OpcodeName;
@@ -26,7 +26,8 @@ namespace WinFIMLog.FIM
             ValueName = data.ValueName ?? string.Empty;
             ConfigChangeType = ConfigChangeType.Registry;
             SourceComputer = Environment.MachineName;
-            DateTime = data.TimeStamp;
+            DateTime = time.Utc;
+            DateTimeSource = time.Source;
             KeyName = data.KeyName;
             ChangeCategory = Category((RegistryEventCategory)(int)data.Opcode);
             Entity = fullName;
@@ -85,12 +86,11 @@ namespace WinFIMLog.FIM
 
         private void CaptureAttribution(RegistryTraceData data, ProcessTracker processes)
         {
-            var timestamp = new DateTimeOffset(data.TimeStamp);
-            var (status, missingReason, process) = processes.Resolve(data.ProcessID, timestamp);
+            var (status, missingReason, process) = processes.Resolve(data);
             AttributionStatus = status;
             AttributionMethod = ProcessTracker.Method;
             AttributionConfidence = process is null ? "None" : missingReason is null ? "High" : "Low";
-            AttributionSourceTimestamp = timestamp;
+            AttributionSourceTimestamp = DateTime;
             AttributionMissingReason = missingReason;
             ProcessName = process?.ProcessName ?? data.ProcessName;
             Image = process?.Image;

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using WinFIMLog.FIM;
@@ -32,9 +33,9 @@ namespace WinFIMLog.Jobs
 
         /// <returns>For an attributed event, a reason means that the process is not certain.</returns>
         internal (AttributionStatus Status, string? MissingReason, ProcessInstanceEvidence? Process) Resolve(
-            int processId, DateTimeOffset at)
+            TraceEvent data)
         {
-            if (_processes.TryResolve(processId, at, out var process))
+            if (_processes.TryResolve(data.ProcessID, SessionTime(data), out var process))
             {
                 return (AttributionStatus.Attributed, process.Uncertain ? "KernelEventsLost" : null, process);
             }
@@ -57,7 +58,10 @@ namespace WinFIMLog.Jobs
         }
 
         private void End(ProcessTraceData data) =>
-            _processes.End(data.ProcessID, new DateTimeOffset(data.TimeStamp));
+            _processes.End(data.ProcessID, SessionTime(data));
+
+        // Unlike the time of day, this never jumps.
+        private static TimeSpan SessionTime(TraceEvent data) => TimeSpan.FromMilliseconds(data.TimeStampRelativeMSec);
 
         private void Record(ProcessTraceData data)
         {
@@ -89,7 +93,7 @@ namespace WinFIMLog.Jobs
 
             var wasRunning = string.Equals(data.OpcodeName, "DCStart", StringComparison.OrdinalIgnoreCase);
             _processes.Record(new ProcessInstanceEvidence(data.ProcessID, data.ProcessName ?? string.Empty,
-                wasRunning ? DateTimeOffset.MinValue : new DateTimeOffset(data.TimeStamp), username, sid, image));
+                wasRunning ? TimeSpan.MinValue : SessionTime(data), username, sid, image));
             if (wasRunning)
             {
                 _processes.MarkRundownComplete();

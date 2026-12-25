@@ -116,7 +116,7 @@ try {
         $complete = -not ($expected | Where-Object { $_ -notin $found })
         $found = @(Get-WinFIMLogEvent -StartTime $unchangedAt -Id 7786, 7787, 7788 |
             # reg.exe really writes an empty default value whenever it adds a key without a value.
-            Where-Object { -not ($_.Id -eq 7787 -and $_.Fields.ProcessName -eq 'reg') } |
+            Where-Object { -not ($_.Id -eq 7787 -and $_.Fields.ProcessName -eq 'reg' -and -not $_.Fields.ValueName) } |
             Where-Object { $_.Fields.TargetObject -like "*$createdKey*" -or ($_.Fields.TargetObject -eq $schannel -and $_.Fields.ProcessName -eq 'reg') } |
             ForEach-Object { "$($_.Id) $($_.Fields.TargetObject)" } | Sort-Object)
     } while (-not $complete -and (Get-Date) -lt $deadline)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<policyDefinitionResources revision="1.0" schemaVersion="1.0" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<policyDefinitionResources revision="1.0" schemaVersion="1.0" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
     <displayName>WinFIMLog</displayName>
     <description>This policy includes the settings for WinFIMLog File Integrity Monitoring Service.</description>
     <resources>
@@ -82,6 +82,12 @@ HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon
 
 Excluded keys:
 Registry keys to exclude from registry monitoring. Please type each key in one line without quotation marks.</string>
+            <string id="polTpmIntegrity">Enable TPM-backed baseline integrity hardening</string>
+            <string id="polTpmIntegrity_HELP">When enabled, WinFIMLog signs each completed baseline with a machine key that cannot be exported. The key is created in the Microsoft Platform Crypto Provider, which uses the TPM.
+
+When disabled, baselines are not signed. When not configured, the value in HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog is used. By default, baselines are not signed.
+
+If no compatible TPM is available, WinFIMLog reports error event 7798 and completes the baseline without a signature.</string>
         </stringTable>
         <presentationTable>
             <presentation id="presHeartbeat">

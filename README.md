@@ -17,7 +17,9 @@ All operational and architecture decisions are indexed in the
 3. The filesystem monitoring will always be started.
 4. Filesystem and registry snapshots run at startup and recur at their
    independently configured intervals.
-5. Use the ADMX file for domain installations to manage the configuration.
+5. Use the policy template in the [`ADMX`](ADMX) folder for domain installations
+   to manage the configuration. Copy `WinFIMLog.admx` and the `en-US` folder to
+   `PolicyDefinitions`.
 6. WinFIMLog evidence supports, but does not replace, incident investigation.
    Correlate it with sources such as Sysmon events 2, 9, 11, 12, 13, 14, 15,
    23 and 26.

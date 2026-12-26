@@ -11,8 +11,8 @@ on:
     paths-ignore:
       - '**.md'
       - '**.txt'
-      - '**.ADML'
-      - '**.ADMX'
+      - '**.adml'
+      - '**.admx'
       - '**.ico'
       - '**.reg'
       - '.github/*'
@@ -22,8 +22,8 @@ on:
     paths-ignore:
       - '**.md'
       - '**.txt'
-      - '**.ADML'
-      - '**.ADMX'
+      - '**.adml'
+      - '**.admx'
       - '**.ico'
       - '**.reg'
       - '.github/*'

@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using WinFIMLog.Configuration;
@@ -11,13 +10,110 @@ using WinFIMLog.Snapshots;
 
 namespace WinFIMLog
 {
+    /// <summary>Reads the configuration from the registry and publishes it as one immutable generation.</summary>
     public sealed class Settings
     {
-        private const int DEFAULT_HASHLIMIT_MB = 1024;
+        private static readonly string[] DefaultExcludedPaths =
+        [
+            @"%SystemRoot%\System32\winevt",
+            @"%SystemRoot%\System32\sru",
+            @"%SystemRoot%\System32\config",
+            @"%SystemRoot%\System32\catroot2",
+            @"%SystemRoot%\System32\LogFiles",
+            @"%SystemRoot%\System32\wbem",
+            @"%SystemRoot%\System32\WDI\LogFiles",
+            @"%SystemRoot%\System32\Microsoft\Protect\Recovery",
+            @"%SystemRoot%\SysWOW64\winevt",
+            @"%SystemRoot%\SysWOW64\sru",
+            @"%SystemRoot%\SysWOW64\config",
+            @"%SystemRoot%\SysWOW64\catroot2",
+            @"%SystemRoot%\SysWOW64\LogFiles",
+            @"%SystemRoot%\SysWOW64\wbem",
+            @"%SystemRoot%\SysWOW64\WDI\LogFiles",
+            @"%SystemRoot%\SysWOW64\Microsoft\Protect\Recovery",
+            @"%ProgramFiles%\Windows Defender Advanced Threat Protection\Classification\Configuration",
+            @"%ProgramFiles%\Microsoft OneDrive\StandaloneUpdater\logs"
+        ];
 
-        private const int DEFAULT_HEARTBEAT_INTERVAL = 60;
+        private static readonly string[] DefaultMonitoredKeys =
+        [
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog",
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Microsoft Defender",
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            @"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\Session Manager",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunServicesOnce",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunServices",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunOnce",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Windows",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunServicesOnce",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunServices",
+            @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL",
+            @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy",
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002",
+            @"HKEY_CURRENT_USER\Software\Classes\Mscfile\Shell\Open\Command",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\Control.exe",
+            @"HKEY_CURRENT_USER\Software\Classes\Exefile\Shell\Runas\Command\IsolatedCommand",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows Nt\CurrentVersion\Imagefileexecutionoptions",
+            @"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Enum\USBTor",
+            @"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Enum\USB",
+            @"HKEY_CURRENT_USER\Environment",
+            @"HKEY_CURRENT_USER\Control Panel\Desktop\Scrnsave.exe",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Command Processor\Autorun",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Desktop\Components",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Explorer Bars",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Extensions",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\UrlSearchHooks\Server\Install\Software\Microsoft\Windows\CurrentVersion\Run",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Windows\Run",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Winlogon",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\Shell",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Run",
+            @"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Control Panel\Desktop\Scrnsave.exe",
+            @"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\System\Scripts\Logoff",
+            @"HKEY_CURRENT_USER\Software\Wow6432Node\Microsoft\Internet Explorer\Explorer Bars",
+            @"HKEY_CURRENT_USER\Software\Wow6432Node\Microsoft\Internet Explorer\Extensions",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Winlogon",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\Notify",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\Shell",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\System",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\Taskman",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\GroupPolicy\Scripts\Shutdown",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\GroupPolicy\Scripts\Startup",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System\Shell",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run",
+            @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunOnce",
+            @"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Logoff",
+            @"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Logon",
+            @"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Shutdown",
+            @"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Startup",
+            @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Command\Processor\Autorun",
+            @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Internet Explorer\Explorer Bars",
+            @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Internet Explorer\Extensions",
+            @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Internet Explorer\Toolbar",
+            @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Run",
+            @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\RunOnce",
+            @"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\LSA",
+            @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Keyboard Layout",
+            @"HKEY_CURRENT_USER\Keyboard Layout\Preload"
+        ];
 
-        private readonly AsyncLocal<EffectiveSettings?> building = new();
+        private static readonly string[] DefaultMonitoredPaths =
+        [
+            @"%SystemRoot%\System32",
+            @"%SystemRoot%\SysWOW64",
+            @"%ProgramFiles%",
+            @"%ProgramFiles(x86)%",
+            @"%PROGRAMDATA%\Microsoft\Windows\Start Menu\Programs\Startup",
+            @"%SYSTEMDRIVE%\Users\*\Downloads",
+            @"%SYSTEMDRIVE%\Users\*\Documents\PowerShell",
+            @"%SYSTEMDRIVE%\Users\*\Documents\WindowsPowerShell"
+        ];
 
         private readonly Lock reloadLock = new();
 
@@ -39,15 +135,11 @@ namespace WinFIMLog
             _ = Directory.CreateDirectory(Directory.GetParent(DatabasePath)!.ToString());
             try
             {
-                building.Value = new EffectiveSettings();
-                ReadOrCreateRegistrySettings();
-                Volatile.Write(ref current, building.Value!);
-                building.Value = null;
+                current = Read();
                 Success = true;
             }
             catch (Exception ex)
             {
-                building.Value = null;
                 Debug.WriteLine(ex);
                 FailureReason = ex.Message;
                 Success = false;
@@ -60,8 +152,8 @@ namespace WinFIMLog
             Success = true;
         }
 
-        /// <summary>Maximum raw filesystem notifications held in memory.</summary>
-        public int CaptureQueueCapacity { get => ReadState().CaptureQueueCapacity; private set => WriteState().CaptureQueueCapacity = value; }
+        /// <inheritdoc cref="EffectiveSettings.CaptureQueueCapacity"/>
+        public int CaptureQueueCapacity => Capture().CaptureQueueCapacity;
 
         /// <summary>
         ///     Path to LiteDB database file
@@ -70,95 +162,30 @@ namespace WinFIMLog
         /// </exception>
         public string DatabasePath => $"{Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)}\\FIM\\fim.db";
 
-        /// <summary>
-        ///     Switch to enable/disable latest-state live projections. Tier 0 and the durable
-        ///     delivery outbox always require the local database.
-        ///     Default: true.
-        /// </summary>
-        public bool EnableLocalDatabase { get => ReadState().EnableLocalDatabase; private set => WriteState().EnableLocalDatabase = value; }
+        /// <inheritdoc cref="EffectiveSettings.EnableLocalDatabase"/>
+        public bool EnableLocalDatabase => Capture().EnableLocalDatabase;
 
-        /// <summary>
-        ///     Switch to enable/disable Registry monitoring.
-        ///     Default: false.
-        /// </summary>
-        public bool EnableRegistryMonitoring { get => ReadState().EnableRegistryMonitoring; private set => WriteState().EnableRegistryMonitoring = value; }
-
-        /// <summary>
-        ///     DWORD-backed TPM baseline integrity mode. Policy values take precedence over local
-        ///     preferences through the standard effective-settings resolution path.
-        /// </summary>
-        public TpmIntegrityMode TpmIntegrityMode { get => ReadState().TpmIntegrityMode; private set => WriteState().TpmIntegrityMode = value; }
-
-        /// <summary>
-        ///     The TPM baseline-signing public key selected through the same policy, preference,
-        ///     and legacy-registry precedence as all other effective settings.
-        /// </summary>
-        public byte[] TpmIntegrityPublicKey => (byte[])ReadState().TpmIntegrityPublicKey.Clone();
-
-        /// <summary>
-        ///     File extensions to exclude from monitoring.
-        ///     Default: Empty list.
-        /// </summary>
-        public string[] ExcludedExtensions { get => (string[])ReadState().ExcludedExtensions.Clone(); private set => WriteState().ExcludedExtensions = value; }
-
-        /// <summary>
-        ///     Registry keys to exclude from monitoring.
-        ///     Default: Empty list.
-        /// </summary>
-        public string[] ExcludedKeys { get => (string[])ReadState().ExcludedKeys.Clone(); private set => WriteState().ExcludedKeys = value; }
-
-        /// <summary>
-        ///     Filesystem directories to exclude from monitoring. Wildcards for folder names are accepted.
-        ///     Default: Empty list.
-        /// </summary>
-        public string[] ExcludedPaths { get => (string[])ReadState().ExcludedPaths.Clone(); private set => WriteState().ExcludedPaths = value; }
+        /// <inheritdoc cref="EffectiveSettings.EnableRegistryMonitoring"/>
+        public bool EnableRegistryMonitoring => Capture().EnableRegistryMonitoring;
 
         public string? FailureReason { get; }
 
-        /// <summary>Seconds between authoritative filesystem snapshots (default: six hours).</summary>
-        public int FileSystemSnapshotInterval { get => ReadState().FileSystemSnapshotInterval; private set => WriteState().FileSystemSnapshotInterval = value; }
+        /// <inheritdoc cref="EffectiveSettings.HeartbeatInterval"/>
+        public int HeartbeatInterval => Capture().HeartbeatInterval;
 
-        /// <summary>
-        ///     Ignore caculating hashes of large files for memory consumption.
-        ///     Default: 1024 (1GB)
-        /// </summary>
-        public int HashLimitMB { get => ReadState().HashLimitMB; private set => WriteState().HashLimitMB = value; }
+        /// <inheritdoc cref="EffectiveSettings.ScopeHash"/>
+        public string ScopeHash => Capture().ScopeHash;
 
-        /// <summary>
-        ///     Interval in seconds to send an informational heartbeat log entry to allow monitoring
-        ///     of the service itself. It can be disabled by setting it 0.
-        ///     Default: 60
-        /// </summary>
-        public int HeartbeatInterval { get => ReadState().HeartbeatInterval; private set => WriteState().HeartbeatInterval = value; }
-
-        /// <summary>
-        ///     Registry keys to monitor.
-        ///     Default: Empty list.
-        /// </summary>
-        public string[] MonitoredKeys { get => (string[])ReadState().MonitoredKeys.Clone(); private set => WriteState().MonitoredKeys = value; }
-
-        /// <summary>
-        ///     Filesystem directories to monitor. Wildcards for folder names are accepted.
-        ///     Default: Empty list.
-        /// </summary>
-        public string[] MonitoredPaths { get => (string[])ReadState().MonitoredPaths.Clone(); private set => WriteState().MonitoredPaths = value; }
-
-        /// <summary>Seconds between authoritative registry snapshots (default: six hours).</summary>
-        public int RegistrySnapshotInterval { get => ReadState().RegistrySnapshotInterval; private set => WriteState().RegistrySnapshotInterval = value; }
-
-        /// <summary>SHA-256 identity of the canonical effective scope.</summary>
-        public string ScopeHash { get => ReadState().ScopeHash; private set => WriteState().ScopeHash = value; }
-
-        /// <summary>Seconds between wildcard scope re-resolution checks.</summary>
-        public int ScopeReresolutionInterval { get => ReadState().ScopeReresolutionInterval; private set => WriteState().ScopeReresolutionInterval = value; }
+        /// <inheritdoc cref="EffectiveSettings.ScopeReresolutionInterval"/>
+        public int ScopeReresolutionInterval => Capture().ScopeReresolutionInterval;
 
         /// <summary>
         ///     A flag that returns true if application loads the Settings successfully.
         /// </summary>
         public bool Success { get; }
 
-        /// <summary>FileSystemWatcher native buffer size in KiB (8-64).</summary>
-        public int WatcherBufferSizeKB { get => ReadState().WatcherBufferSizeKB; private set => WriteState().WatcherBufferSizeKB = value; }
+        /// <inheritdoc cref="EffectiveSettings.TpmIntegrityPublicKey"/>
+        public byte[] TpmIntegrityPublicKey => (byte[])Capture().TpmIntegrityPublicKey.Clone();
 
         public EffectiveSettings Capture() => Volatile.Read(ref current);
 
@@ -189,28 +216,16 @@ namespace WinFIMLog
 
         private (string PreviousHash, string CurrentHash, bool Changed) ReloadWithinLock()
         {
-            var previousState = Capture();
-            var previous = previousState.ScopeHash;
-            try
+            var previous = Capture();
+            var next = Read();
+            if (previous.CaptureQueueCapacity != next.CaptureQueueCapacity)
             {
-                building.Value = new EffectiveSettings();
-                ReadOrCreateRegistrySettings();
-                var next = building.Value!;
-                if (previousState.CaptureQueueCapacity != next.CaptureQueueCapacity)
-                {
-                    throw new ConfigurationValidationException(
-                        "CaptureQueueCapacity is fixed at startup; restart the service to apply this change.");
-                }
+                throw new ConfigurationValidationException(
+                    "CaptureQueueCapacity is fixed at startup; restart the service to apply this change.");
+            }
 
-                Volatile.Write(ref current, next);
-                building.Value = null;
-                return (previous, next.ScopeHash, GenerationChanged(previousState, next));
-            }
-            catch
-            {
-                building.Value = null;
-                throw;
-            }
+            Volatile.Write(ref current, next);
+            return (previous.ScopeHash, next.ScopeHash, GenerationChanged(previous, next));
         }
 
         internal static bool GenerationChanged(EffectiveSettings left, EffectiveSettings right) => !(
@@ -228,389 +243,113 @@ namespace WinFIMLog
 
         internal void PublishForTest(EffectiveSettings next) => Volatile.Write(ref current, next);
 
-        private static int ReadPositiveInterval(string name, int defaultValue)
-        {
-            var value = Registry.ReadDwordValue(name);
-            if (value == -1) { Registry.WriteDwordValue(name, defaultValue); value = defaultValue; }
-            if (value < 60)
-            {
-                throw new InvalidOperationException($"{name} must be at least 60 seconds.");
-            }
-
-            return value;
-        }
-
         /// <summary>
-        ///     Generate the excluded extensions related RegEx pattern
+        ///     Reads the effective settings. A value that is set nowhere is created with its default,
+        ///     so that administrators can see it. Values of a Group Policy are never written.
         /// </summary>
-        /// <returns>
-        ///     RegEx pattern
-        /// </returns>
-        /// <exception cref="OverflowException">
-        /// </exception>
-        private Regex? GenerateExcludedExtensionsPattern()
-        {
-            if (ExcludedExtensions.Length > 0)
-            {
-                var sb = new StringBuilder(20);
-                sb.Append("^.*(?:");
-                sb.AppendJoin("|", ExcludedExtensions.Select(Regex.Escape));
-                sb.Append(")$");
-                return new Regex(sb.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-            }
-            return null;
-        }
-
-        /// <summary>
-        ///     Generate the excluded keys related RegEx pattern
-        /// </summary>
-        /// <returns>
-        ///     RegEx pattern
-        /// </returns>
-        /// <exception cref="OverflowException">
-        /// </exception>
-        private Regex? GenerateExcludedKeysPattern()
-        {
-            if (ExcludedKeys.Length > 0)
-            {
-                var sb = new StringBuilder(100);
-                sb.Append("^(?:");
-                sb.AppendJoin("|", ExcludedKeys.Select(Regex.Escape));
-                sb.Append(").*$");
-                return new Regex(sb.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-            }
-            return null;
-        }
-
-        /// <summary>
-        ///     Generate the excluded paths related RegEx pattern
-        /// </summary>
-        /// <returns>
-        ///     RegEx pattern
-        /// </returns>
-        /// <exception cref="OverflowException">
-        /// </exception>
-        private Regex? GenerateExcludedPathsPattern()
-        {
-            if (ExcludedPaths.Length > 0)
-            {
-                var sb = new StringBuilder(100);
-                sb.Append("^(?:");
-                sb.AppendJoin("|", ExcludedPaths.Select(Regex.Escape));
-                sb.Append(").*$");
-                return new Regex(sb.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-            }
-            return null;
-        }
-
-        /// <summary>
-        ///     Generate the monitored keys related RegEx pattern
-        /// </summary>
-        /// <returns>
-        ///     RegEx pattern
-        /// </returns>
-        /// <exception cref="OverflowException">
-        /// </exception>
-        private Regex GenerateMonitoredKeysPattern()
-        {
-            var sb = new StringBuilder(100);
-            sb.Append("^(?:\"?(");
-            sb.AppendJoin("|", MonitoredKeys.Select(Regex.Escape));
-            sb.Append(")).*$");
-            return new Regex(sb.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-        }
-
-        /// <summary>
-        ///     Generate the monitored paths related RegEx pattern
-        /// </summary>
-        /// <returns>
-        ///     RegEx pattern
-        /// </returns>
-        /// <exception cref="OverflowException">
-        /// </exception>
-        private Regex GenerateMonitoredPathsPattern()
-        {
-            var sb = new StringBuilder(100);
-            sb.Append("(?:^(");
-            sb.AppendJoin("|", MonitoredPaths.Select(Regex.Escape));
-            sb.Append(@")\\?.*$)");
-            return new Regex(sb.ToString(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
-        }
-
-        /// <summary>
-        ///     Reads the registry settings and loads into memory. If the registry keys do not
-        ///     exist, creates the keys and values, writes the default value data.
-        /// </summary>
-        /// <remarks>
-        ///     Ideally, when it is managed by Group Policy, we need to use a separate key to
-        ///     prevent accidental overwrites.
-        /// </remarks>
-        /// <exception cref="OverflowException">
-        /// </exception>
-        private void ReadOrCreateRegistrySettings()
+        private EffectiveSettings Read()
         {
             if (string.IsNullOrEmpty(Registry.ReadStringValue("DatabasePath")))
             {
                 Registry.WriteStringValue("DatabasePath", DatabasePath);
             }
 
-            var monitoredPaths = Registry.ReadMultiStringValue("MonitoredPaths");
-            if (!Registry.EffectiveValueExists("MonitoredPaths"))
+            var configuredPaths = ReadList("MonitoredPaths", DefaultMonitoredPaths);
+            var configuredExclusions = ReadList("ExcludedPaths", DefaultExcludedPaths);
+            var monitoredPaths = ResolvePaths(configuredPaths);
+            var excludedPaths = ResolvePaths(configuredExclusions);
+            string[] excludedExtensions = [.. ReadList("ExcludedExtensions", [".log", ".evtx", ".etl", ".wal", ".db-wal", ".db"]).Order()];
+            var enableRegistryMonitoring = ReadNumber("EnableRegistryMonitoring", 1) == 1;
+            var tpmIntegrityMode = ReadTpmIntegrityMode();
+            var tpmIntegrityPublicKey = ReadTpmIntegrityPublicKey();
+
+            var configuredKeys = ReadList("MonitoredKeys", DefaultMonitoredKeys).ToList();
+            ScopeIdentity.EnsureConfigurationKeysMonitored(configuredKeys);
+            string[] monitoredKeys = [.. configuredKeys.Order(StringComparer.OrdinalIgnoreCase)];
+            string[] excludedKeys = [.. ReadList("ExcludedKeys", [string.Empty]).Order()];
+            ConfigurationValidator.Validate(configuredPaths, configuredExclusions, monitoredKeys, excludedKeys);
+
+            return new EffectiveSettings
             {
-                monitoredPaths = [
-                    "%SystemRoot%\\System32",
-                    "%SystemRoot%\\SysWOW64",
-                    "%ProgramFiles%",
-                    "%ProgramFiles(x86)%",
-                    "%PROGRAMDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup",
-                    "%SYSTEMDRIVE%\\Users\\*\\Downloads",
-                    "%SYSTEMDRIVE%\\Users\\*\\Documents\\PowerShell",
-                    "%SYSTEMDRIVE%\\Users\\*\\Documents\\WindowsPowerShell"];
-
-                Registry.WriteMultiStringValue("MonitoredPaths", monitoredPaths);
-            }
-
-            MonitoredPaths = monitoredPaths
-                .Select(Environment.ExpandEnvironmentVariables) // Expand variables like %WINDIR%
-                .Select(FileSystem.ResolveWildcardPath) // Resolve wildcard in paths like "%SYSTEMDRIVE%\\Users\\*\\Downloads"
-                .SelectMany(x => x) // Flatten the list of paths, as resolving wildcard ends up with a list of paths
-                .Order().ToArray();
-            WriteState().MonitoredPathsPattern = GenerateMonitoredPathsPattern();
-
-            var excludedPaths = Registry.ReadMultiStringValue("ExcludedPaths");
-            if (!Registry.EffectiveValueExists("ExcludedPaths"))
-            {
-                excludedPaths = [@"%SystemRoot%\System32\winevt",
-                    @"%SystemRoot%\System32\sru",
-                    @"%SystemRoot%\System32\config",
-                    @"%SystemRoot%\System32\catroot2",
-                    @"%SystemRoot%\System32\LogFiles",
-                    @"%SystemRoot%\System32\wbem",
-                    @"%SystemRoot%\System32\WDI\LogFiles",
-                    @"%SystemRoot%\System32\Microsoft\Protect\Recovery",
-                    @"%SystemRoot%\SysWOW64\winevt",
-                    @"%SystemRoot%\SysWOW64\sru",
-                    @"%SystemRoot%\SysWOW64\config",
-                    @"%SystemRoot%\SysWOW64\catroot2",
-                    @"%SystemRoot%\SysWOW64\LogFiles",
-                    @"%SystemRoot%\SysWOW64\wbem",
-                    @"%SystemRoot%\SysWOW64\WDI\LogFiles",
-                    @"%SystemRoot%\SysWOW64\Microsoft\Protect\Recovery",
-                    @"%ProgramFiles%\Windows Defender Advanced Threat Protection\Classification\Configuration",
-                    @"%ProgramFiles%\Microsoft OneDrive\StandaloneUpdater\logs"];
-                Registry.WriteMultiStringValue("ExcludedPaths", excludedPaths);
-            }
-            ExcludedPaths = excludedPaths
-                .Select(Environment.ExpandEnvironmentVariables) // Expand variables like %WINDIR%
-                .Select(FileSystem.ResolveWildcardPath) // Resolve wildcard in paths like "%SYSTEMDRIVE%\\Users\\*\\Downloads"
-                .SelectMany(x => x) // Flatten the list of paths, as resolving wildcard ends up with a list of paths
-                .Order().ToArray();
-            WriteState().ExcludedPathsPattern = GenerateExcludedPathsPattern();
-
-            var excludedExtensions = Registry.ReadMultiStringValue("ExcludedExtensions");
-            if (!Registry.EffectiveValueExists("ExcludedExtensions"))
-            {
-                excludedExtensions = [".log", ".evtx", ".etl", ".wal", ".db-wal", ".db"];
-                Registry.WriteMultiStringValue("ExcludedExtensions", excludedExtensions);
-            }
-            ExcludedExtensions = excludedExtensions.Order().ToArray();
-            WriteState().ExcludedExtensionsPattern = GenerateExcludedExtensionsPattern();
-
-            var registryMonitoring = Registry.ReadDwordValue("EnableRegistryMonitoring");
-            if (registryMonitoring == -1)
-            {
-                Registry.WriteDwordValue("EnableRegistryMonitoring", 1);
-                registryMonitoring = 1;
-            }
-            EnableRegistryMonitoring = registryMonitoring == 1;
-
-            var tpmIntegrityMode = Registry.ReadDwordValue("TpmIntegrityMode");
-            if (tpmIntegrityMode == -1)
-            {
-                var legacyEnablement = Registry.ReadDwordValue("EnableTpmIntegrity");
-                tpmIntegrityMode = legacyEnablement == 1
-                    ? (int)TpmIntegrityMode.PlatformRsaPssSha256
-                    : (int)TpmIntegrityMode.Disabled;
-                Registry.WriteDwordValue("TpmIntegrityMode", tpmIntegrityMode);
-            }
-            if (!Enum.IsDefined((TpmIntegrityMode)tpmIntegrityMode))
-            {
-                throw new InvalidOperationException("TpmIntegrityMode is not a supported DWORD value.");
-            }
-            TpmIntegrityMode = (TpmIntegrityMode)tpmIntegrityMode;
-            var publicKey = Registry.ReadBinaryValue("TpmIntegrityPublicKey");
-            if (publicKey.Length == 0)
-            {
-                var legacyPublicKey = Registry.ReadStringValue("TpmIntegrityPublicKey");
-                if (!string.IsNullOrEmpty(legacyPublicKey))
-                {
-                    publicKey = Convert.FromBase64String(legacyPublicKey);
-                    Registry.WriteBinaryValue("TpmIntegrityPublicKey", publicKey);
-                }
-            }
-            WriteState().TpmIntegrityPublicKey = publicKey;
-
-            var monitoredKeys = Registry.ReadMultiStringValue("MonitoredKeys");
-            if (!Registry.EffectiveValueExists("MonitoredKeys"))
-            {
-                monitoredKeys = [
-                    @"HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog",
-                    @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Microsoft Defender",
-                    @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
-                    @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
-                    @"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\Session Manager",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunServicesOnce",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunServices",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunOnce",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Windows",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunServicesOnce",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunServices",
-                    @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL",
-                    @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy",
-                    @"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002",
-                    @"HKEY_CURRENT_USER\Software\Classes\Mscfile\Shell\Open\Command",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\Control.exe",
-                    @"HKEY_CURRENT_USER\Software\Classes\Exefile\Shell\Runas\Command\IsolatedCommand",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows Nt\CurrentVersion\Imagefileexecutionoptions",
-                    @"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Enum\USBTor",
-                    @"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Enum\USB",
-                    @"HKEY_CURRENT_USER\Environment",
-                    @"HKEY_CURRENT_USER\Control Panel\Desktop\Scrnsave.exe",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Command Processor\Autorun",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Desktop\Components",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Explorer Bars",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Extensions",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\UrlSearchHooks\Server\Install\Software\Microsoft\Windows\CurrentVersion\Run",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Windows\Run",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Winlogon",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\Shell",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Run",
-                    @"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Control Panel\Desktop\Scrnsave.exe",
-                    @"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\System\Scripts\Logoff",
-                    @"HKEY_CURRENT_USER\Software\Wow6432Node\Microsoft\Internet Explorer\Explorer Bars",
-                    @"HKEY_CURRENT_USER\Software\Wow6432Node\Microsoft\Internet Explorer\Extensions",
-                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Winlogon",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\Notify",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\Shell",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\System",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon\Taskman",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\GroupPolicy\Scripts\Shutdown",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\GroupPolicy\Scripts\Startup",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System\Shell",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run",
-                    @"HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunOnce",
-                    @"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Logoff",
-                    @"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Logon",
-                    @"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Shutdown",
-                    @"HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Startup",
-                    @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Command\Processor\Autorun",
-                    @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Internet Explorer\Explorer Bars",
-                    @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Internet Explorer\Extensions",
-                    @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Internet Explorer\Toolbar",
-                    @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Run",
-                    @"HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\RunOnce",
-                    @"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\LSA",
-                    @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Keyboard Layout",
-                    @"HKEY_CURRENT_USER\Keyboard Layout\Preload"];
-
-                Registry.WriteMultiStringValue("MonitoredKeys", monitoredKeys);
-            }
-            var effectiveMonitoredKeys = monitoredKeys.ToList();
-            ScopeIdentity.EnsureConfigurationKeysMonitored(effectiveMonitoredKeys);
-            MonitoredKeys = effectiveMonitoredKeys.Order(StringComparer.OrdinalIgnoreCase).ToArray();
-            WriteState().MonitoredKeysPattern = GenerateMonitoredKeysPattern();
-
-            var excludedKeys = Registry.ReadMultiStringValue("ExcludedKeys");
-            if (!Registry.EffectiveValueExists("ExcludedKeys"))
-            {
-                excludedKeys = [string.Empty];
-                Registry.WriteMultiStringValue("ExcludedKeys", excludedKeys);
-            }
-            ExcludedKeys = excludedKeys.Order().ToArray();
-            WriteState().ExcludedKeysPattern = ExcludedKeys.Length == 1 && ExcludedKeys[0]?.Length == 0 ? null : GenerateExcludedKeysPattern();
-
-            ConfigurationValidator.Validate(monitoredPaths, excludedPaths, MonitoredKeys, ExcludedKeys);
-            WriteState().RegistryScopeMatcher = new RegistryScopeMatcher(MonitoredKeys, ExcludedKeys);
-
-            ScopeHash = ScopeIdentity.Compute(MonitoredPaths, ExcludedPaths, ExcludedExtensions, MonitoredKeys, ExcludedKeys);
-
-            var heartbeat = Registry.ReadDwordValue("HeartbeatInterval");
-            if (heartbeat == -1)
-            {
-                Registry.WriteDwordValue("HeartbeatInterval", DEFAULT_HEARTBEAT_INTERVAL);
-                heartbeat = DEFAULT_HEARTBEAT_INTERVAL;
-            }
-
-            HeartbeatInterval = heartbeat;
-
-            var captureQueueCapacity = Registry.ReadDwordValue("CaptureQueueCapacity");
-            if (captureQueueCapacity == -1)
-            {
-                captureQueueCapacity = 8192;
-                Registry.WriteDwordValue("CaptureQueueCapacity", captureQueueCapacity);
-            }
-            if (captureQueueCapacity < 1)
-            {
-                throw new InvalidOperationException("CaptureQueueCapacity must be greater than zero.");
-            }
-
-            CaptureQueueCapacity = captureQueueCapacity;
-
-            var watcherBufferSizeKb = Registry.ReadDwordValue("WatcherBufferSizeKB");
-            if (watcherBufferSizeKb == -1)
-            {
-                watcherBufferSizeKb = 64;
-                Registry.WriteDwordValue("WatcherBufferSizeKB", watcherBufferSizeKb);
-            }
-            if (watcherBufferSizeKb is < 8 or > 64)
-            {
-                throw new InvalidOperationException("WatcherBufferSizeKB must be between 8 and 64.");
-            }
-
-            WatcherBufferSizeKB = watcherBufferSizeKb;
-
-            var scopeInterval = Registry.ReadDwordValue("ScopeReresolutionInterval");
-            if (scopeInterval == -1)
-            {
-                scopeInterval = 30;
-                Registry.WriteDwordValue("ScopeReresolutionInterval", scopeInterval);
-            }
-            if (scopeInterval < 10)
-            {
-                throw new InvalidOperationException("ScopeReresolutionInterval must be at least 10 seconds.");
-            }
-
-            ScopeReresolutionInterval = scopeInterval;
-
-            FileSystemSnapshotInterval = ReadPositiveInterval("FileSystemSnapshotInterval", 21600);
-            RegistrySnapshotInterval = ReadPositiveInterval("RegistrySnapshotInterval", 21600);
-
-            var enableLocalDatabase = Registry.ReadDwordValue("EnableLocalDatabase");
-            if (enableLocalDatabase == -1)
-            {
-                Registry.WriteDwordValue("EnableLocalDatabase", 1);
-                enableLocalDatabase = 1;
-            }
-            EnableLocalDatabase = enableLocalDatabase == 1;
-
-            var hashLimitMb = Registry.ReadDwordValue("HashLimitMB");
-            if (hashLimitMb == -1)
-            {
-                Registry.WriteDwordValue("HashLimitMB", DEFAULT_HASHLIMIT_MB);
-                hashLimitMb = DEFAULT_HASHLIMIT_MB;
-            }
-
-            HashLimitMB = hashLimitMb;
+                MonitoredPaths = monitoredPaths,
+                ExcludedPaths = excludedPaths,
+                ExcludedExtensions = excludedExtensions,
+                ExcludedExtensionsPattern = ExtensionPattern(excludedExtensions),
+                MonitoredKeys = monitoredKeys,
+                ExcludedKeys = excludedKeys,
+                RegistryScopeMatcher = new RegistryScopeMatcher(monitoredKeys, excludedKeys),
+                ScopeHash = ScopeIdentity.Compute(monitoredPaths, excludedPaths, excludedExtensions, monitoredKeys, excludedKeys),
+                EnableRegistryMonitoring = enableRegistryMonitoring,
+                TpmIntegrityMode = tpmIntegrityMode,
+                TpmIntegrityPublicKey = tpmIntegrityPublicKey,
+                HeartbeatInterval = ReadNumber("HeartbeatInterval", 60),
+                CaptureQueueCapacity = ReadNumber("CaptureQueueCapacity", 8192, minimum: 1),
+                WatcherBufferSizeKB = ReadNumber("WatcherBufferSizeKB", 64, minimum: 8, maximum: 64),
+                ScopeReresolutionInterval = ReadNumber("ScopeReresolutionInterval", 30, minimum: 10),
+                FileSystemSnapshotInterval = ReadNumber("FileSystemSnapshotInterval", 21600, minimum: 60),
+                RegistrySnapshotInterval = ReadNumber("RegistrySnapshotInterval", 21600, minimum: 60),
+                EnableLocalDatabase = ReadNumber("EnableLocalDatabase", 1) == 1,
+                HashLimitMB = ReadNumber("HashLimitMB", 1024)
+            };
         }
 
-        private EffectiveSettings ReadState() => building.Value ?? Volatile.Read(ref current);
+        private static Regex? ExtensionPattern(string[] extensions) => extensions.Length == 0 ? null
+            : new Regex($"(?:{string.Join('|', extensions.Select(Regex.Escape))})$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-        private EffectiveSettings WriteState() => building.Value ?? throw new InvalidOperationException("Settings can only be changed while building a generation.");
+        private static string[] ReadList(string name, string[] defaultValue)
+        {
+            if (Registry.EffectiveValueExists(name))
+            {
+                return Registry.ReadMultiStringValue(name);
+            }
+
+            Registry.WriteMultiStringValue(name, defaultValue);
+            return defaultValue;
+        }
+
+        private static int ReadNumber(string name, int defaultValue, int minimum = int.MinValue, int maximum = int.MaxValue)
+        {
+            var value = Registry.ReadDwordValue(name);
+            if (value == -1)
+            {
+                Registry.WriteDwordValue(name, defaultValue);
+                value = defaultValue;
+            }
+
+            if (value < minimum || value > maximum)
+            {
+                throw new ConfigurationValidationException(maximum == int.MaxValue
+                    ? $"{name} must be at least {minimum}."
+                    : $"{name} must be between {minimum} and {maximum}.");
+            }
+
+            return value;
+        }
+
+        private static TpmIntegrityMode ReadTpmIntegrityMode()
+        {
+            var enabledBefore = Registry.ReadDwordValue("EnableTpmIntegrity") == 1;
+            var mode = (TpmIntegrityMode)ReadNumber("TpmIntegrityMode",
+                (int)(enabledBefore ? TpmIntegrityMode.PlatformRsaPssSha256 : TpmIntegrityMode.Disabled));
+            return Enum.IsDefined(mode) ? mode
+                : throw new ConfigurationValidationException("TpmIntegrityMode is not a supported DWORD value.");
+        }
+
+        private static byte[] ReadTpmIntegrityPublicKey()
+        {
+            var publicKey = Registry.ReadBinaryValue("TpmIntegrityPublicKey");
+            if (publicKey.Length == 0 && Registry.ReadStringValue("TpmIntegrityPublicKey") is { Length: > 0 } earlierFormat)
+            {
+                publicKey = Convert.FromBase64String(earlierFormat);
+                Registry.WriteBinaryValue("TpmIntegrityPublicKey", publicKey);
+            }
+
+            return publicKey;
+        }
+
+        /// <summary>Expands variables such as %WINDIR% and wildcards such as C:\Users\*\Downloads.</summary>
+        private static string[] ResolvePaths(string[] paths) =>
+            [.. paths.Select(Environment.ExpandEnvironmentVariables).SelectMany(FileSystem.ResolveWildcardPath).Order()];
     }
 }

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.Configuration;
@@ -39,8 +38,7 @@ public sealed class SettingsAtomicPublicationTests
     public void Registry_enablement_is_a_generation_change_even_when_scope_hash_is_unchanged()
     {
         var disabled = Generation("same-scope", @"C:\A");
-        var enabled = Generation("same-scope", @"C:\A");
-        enabled.EnableRegistryMonitoring = true;
+        var enabled = Generation("same-scope", @"C:\A") with { EnableRegistryMonitoring = true };
 
         Assert.IsTrue(Settings.GenerationChanged(disabled, enabled));
     }
@@ -49,8 +47,7 @@ public sealed class SettingsAtomicPublicationTests
     public void Tpm_integrity_mode_is_a_generation_change_even_when_scope_hash_is_unchanged()
     {
         var disabled = Generation("same-scope", @"C:\A");
-        var enabled = Generation("same-scope", @"C:\A");
-        enabled.TpmIntegrityMode = TpmIntegrityMode.PlatformRsaPssSha256;
+        var enabled = Generation("same-scope", @"C:\A") with { TpmIntegrityMode = TpmIntegrityMode.PlatformRsaPssSha256 };
 
         Assert.IsTrue(Settings.GenerationChanged(disabled, enabled));
     }
@@ -59,8 +56,7 @@ public sealed class SettingsAtomicPublicationTests
     public void Tpm_integrity_public_key_change_is_a_generation_change_even_when_scope_hash_is_unchanged()
     {
         var first = Generation("same-scope", @"C:\A");
-        var second = Generation("same-scope", @"C:\A");
-        second.TpmIntegrityPublicKey = [1, 2, 3, 4];
+        var second = Generation("same-scope", @"C:\A") with { TpmIntegrityPublicKey = [1, 2, 3, 4] };
 
         Assert.IsTrue(Settings.GenerationChanged(first, second));
     }
@@ -69,7 +65,6 @@ public sealed class SettingsAtomicPublicationTests
 
     private static EffectiveSettings Generation(string hash, string path)
     {
-        var escaped = Regex.Escape(path);
         return new EffectiveSettings
         {
             ScopeHash = hash,
@@ -78,8 +73,6 @@ public sealed class SettingsAtomicPublicationTests
             ExcludedPaths = [],
             ExcludedExtensions = [],
             ExcludedKeys = [],
-            MonitoredPathsPattern = new Regex($@"(?:^({escaped})\\?.*$)", RegexOptions.IgnoreCase),
-            MonitoredKeysPattern = new Regex(".*"),
             RegistryScopeMatcher = new RegistryScopeMatcher(
                 [@"HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog"], [])
         };

@@ -73,7 +73,7 @@ public sealed class BaselineMetadataTests
     [TestMethod]
     public void Metadata_of_files_is_signed()
     {
-        var baseline = new BaselineMetadata { Id = "id" };
+        var baseline = new BaselineMetadata { Id = "id", SchemaVersion = BaselineMetadata.FileSystemSchemaVersion };
         byte[] Hash(BaselineMember member) => TpmBaselineIntegrity.ComputeManifestHash(baseline, [member]);
         var plain = Hash(new BaselineMember());
 

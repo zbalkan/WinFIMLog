@@ -163,7 +163,7 @@ namespace WinFIMLog
                 {
                     // Taking a batch is not an acknowledgement: return it on terminal sink
                     // failure so later iterations can retry rather than silently losing it.
-                    _fsStore.AddRange(fsChanges).GetAwaiter().GetResult();
+                    _fsStore.Return(fsChanges);
                     throw;
                 }
 
@@ -223,7 +223,7 @@ namespace WinFIMLog
                 }
                 catch
                 {
-                    _regStore.AddRange(regChanges).GetAwaiter().GetResult();
+                    _regStore.Return(regChanges);
                     throw;
                 }
 

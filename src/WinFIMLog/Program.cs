@@ -64,8 +64,8 @@ namespace WinFIMLog
                         .Configure<Settings>((options, settings) => options.DatabasePath = settings.DatabasePath);
                     _ = services.AddSingleton<ILiteDbContext, LiteDbContext>();
                     _ = services.AddSingleton<BackgroundWorkerQueue>();
-                    _ = services.AddSingleton<IBuffer<FileSystemChange>, FileSystemChangeBuffer>();
-                    _ = services.AddSingleton<IBuffer<RegistryChange>, RegistryChangeBuffer>();
+                    _ = services.AddSingleton<IBuffer<FileSystemChange>, ChangeBuffer<FileSystemChange>>();
+                    _ = services.AddSingleton<IBuffer<RegistryChange>, ChangeBuffer<RegistryChange>>();
                     _ = services.AddSingleton<HealthMetrics>();
                     _ = services.AddSingleton<SnapshotHealthState>();
                     _ = services.AddSingleton<IHealthReporter, HealthReporter>();

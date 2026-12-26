@@ -91,11 +91,16 @@ namespace WinFIMLog.Snapshots
                 cancellationToken.ThrowIfCancellationRequested();
                 baseline.ConsistencyMethod = "CursorlessItemAgreement";
                 baseline.ObservationPasses = CursorlessSnapshotConvergence.Passes;
-                if (tpmEnabled && !tpmIntegrity.TrySeal(baseline, observation.Members, out var tpmReason))
+                BaselineMember? CaptureKnown(BaselineMember known, IReadOnlySet<string> _) =>
+                    source.CaptureKnown(known.Path, configuration.MonitoredPaths, cancellationToken);
+                var members = AddUnlisted(baseline, observation.Members, CaptureKnown);
+                if (tpmEnabled && !tpmIntegrity.TrySeal(baseline, members, out var tpmReason))
                 {
+                    // The baseline is now compared with another one, which can have other items.
                     ApplyTpmFallback(baseline, configuration.ScopeHash, tpmReason);
+                    members = AddUnlisted(baseline, members, CaptureKnown);
                 }
-                _ = repository.ReconcileAndCompleteAfterConvergence(baseline, observation.Members);
+                _ = repository.ReconcileAndCompleteAfterConvergence(baseline, members);
                 fileSystemBaselineAvailability.Refresh(configuration);
                 logger.LogInformation("Completed filesystem baseline {BaselineId} with {ItemCount} members for ScopeHash {ScopeHash}",
                     baseline.Id, baseline.ItemCount, baseline.ScopeHash);
@@ -133,11 +138,15 @@ namespace WinFIMLog.Snapshots
             baseline.ObservationPasses = 1;
             try
             {
-                var members = await Task.Run(() => new RegistrySnapshotSource(configuration.IsMonitoredKey)
-                    .CaptureResolved(resolvedRoots), cancellationToken);
+                var source = new RegistrySnapshotSource(configuration.IsMonitoredKey);
+                BaselineMember? CaptureKnown(BaselineMember known, IReadOnlySet<string> earlier) => source.CaptureKnown(known,
+                    path => earlier.Contains(RegistrySnapshotSource.Identity(path, SnapshotNodeType.RegistryKey)));
+                var members = AddUnlisted(baseline,
+                    await Task.Run(() => source.CaptureResolved(resolvedRoots), cancellationToken), CaptureKnown);
                 if (tpmEnabled && !tpmIntegrity.TrySeal(baseline, members, out var tpmReason))
                 {
                     ApplyTpmFallback(baseline, configuration.ScopeHash, tpmReason);
+                    members = AddUnlisted(baseline, members, CaptureKnown);
                 }
                 _ = repository.ReconcileAndComplete(baseline, members);
                 logger.LogInformation("Completed registry baseline {BaselineId} with {ItemCount} members for ScopeHash {ScopeHash}",
@@ -154,6 +163,26 @@ namespace WinFIMLog.Snapshots
         protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.WhenAll(
                                     RunSourceLoop(BaselineSource.FileSystem, fileSystemRequests.Reader, stoppingToken),
             RunSourceLoop(BaselineSource.Registry, registryRequests.Reader, stoppingToken));
+
+        /// <summary>Adds the items of the previous baseline that the scan did not list but that are not gone.</summary>
+        /// <remarks>A folder or key that cannot be read must not make its content look deleted.</remarks>
+        /// <param name="captureKnown">Captures an item, given all identities of the previous baseline.</param>
+        private IReadOnlyList<BaselineMember> AddUnlisted(BaselineMetadata baseline, IReadOnlyList<BaselineMember> listed,
+            Func<BaselineMember, IReadOnlySet<string>, BaselineMember?> captureKnown)
+        {
+            var previous = repository.LatestComplete(baseline.Source, baseline.ScopeHash, baseline.SourceIdentity,
+                baseline.SchemaVersion, baseline.Algorithm);
+            if (previous is null)
+            {
+                return listed;
+            }
+
+            var earlier = repository.Members(previous.Id);
+            var earlierIdentities = earlier.Select(x => x.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var listedIdentities = listed.Select(x => x.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return [.. listed, .. earlier.Where(x => !listedIdentities.Contains(x.Identity))
+                .Select(x => captureKnown(x, earlierIdentities)).OfType<BaselineMember>()];
+        }
 
         internal static BaselineAlgorithm FallbackAlgorithmFor(BaselineSource source) => source switch
         {

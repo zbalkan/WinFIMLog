@@ -64,6 +64,32 @@ public sealed class FileSystemSnapshotSourceTests
     }
 
     [TestMethod]
+    public void A_known_path_that_now_leads_through_a_link_is_gone()
+    {
+        var root = Directory.CreateTempSubdirectory("winfimlog-root-");
+        var target = Directory.CreateTempSubdirectory("winfimlog-target-");
+        try
+        {
+            var folder = root.CreateSubdirectory("folder").FullName;
+            var file = Path.Combine(folder, "file.txt");
+            File.WriteAllText(file, "original");
+            var source = new FileSystemSnapshotSource(1);
+            Assert.AreEqual(file, source.CaptureKnown(file, [root.FullName])?.Path);
+
+            Directory.Delete(folder, true);
+            Assert.IsNull(source.CaptureKnown(file, [root.FullName]));
+
+            File.WriteAllText(Path.Combine(target.FullName, "file.txt"), "other");
+            try { Directory.CreateSymbolicLink(folder, target.FullName); }
+            catch (Exception exception) when (exception is UnauthorizedAccessException or PlatformNotSupportedException)
+            { Assert.Inconclusive($"Symbolic links unavailable: {exception.Message}"); return; }
+
+            Assert.IsNull(source.CaptureKnown(file, [root.FullName]));
+        }
+        finally { root.Delete(true); target.Delete(true); }
+    }
+
+    [TestMethod]
     public void Capture_RecordsDirectoriesFilesAndHashEvidenceSeparately()
     {
         var root = Directory.CreateTempSubdirectory("winfimlog-snapshot-");

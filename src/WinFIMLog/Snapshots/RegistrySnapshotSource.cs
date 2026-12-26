@@ -45,6 +45,45 @@ namespace WinFIMLog.Snapshots
             return members;
         }
 
+        /// <summary>Captures an item of an earlier baseline that a scan did not list, or returns null if it is gone.</summary>
+        /// <remarks>
+        /// The content of a key that cannot be opened is unknown. A subkey can still be opened by its
+        /// path, and a value is recorded as unavailable.
+        /// </remarks>
+        /// <param name="isKnownKey">Whether a path was a key in the earlier baseline.</param>
+        internal BaselineMember? CaptureKnown(BaselineMember known, Func<string, bool> isKnownKey)
+        {
+            var keyPath = known.Path;
+            if (known.NodeType == SnapshotNodeType.RegistryValue)
+            {
+                // A value name can contain backslashes.
+                do
+                {
+                    var separator = keyPath.LastIndexOf('\\');
+                    if (separator < 0) return null;
+                    keyPath = keyPath[..separator];
+                }
+                while (!isKnownKey(keyPath));
+            }
+
+            var hiveEnd = keyPath.IndexOf('\\');
+            using var hive = RegistryKey.OpenBaseKey(ParseHive(hiveEnd < 0 ? keyPath : keyPath[..hiveEnd]), RegistryView.Default);
+            try
+            {
+                using var key = hive.OpenSubKey(hiveEnd < 0 ? string.Empty : keyPath[(hiveEnd + 1)..], false);
+                if (key is null) return null;
+                var keyMember = KeyMember(key, keyPath);
+                if (known.NodeType == SnapshotNodeType.RegistryKey) return keyMember;
+
+                var valueName = known.Path[(keyPath.Length + 1)..];
+                return key.GetValueNames().Contains(valueName, StringComparer.OrdinalIgnoreCase)
+                    ? ValueMember(key, keyMember, valueName) : null;
+            }
+            catch (Exception exception) when (IsAccessDenied(exception))
+            { return Unavailable(known.Path, known.NodeType, EvidenceAvailability.AccessDenied); }
+            catch { return Unavailable(known.Path, known.NodeType, EvidenceAvailability.Failed); }
+        }
+
         internal static IEnumerable<string> ExpandCurrentUserRoots(IEnumerable<string> roots)
         {
             foreach (var root in roots)
@@ -167,16 +206,7 @@ namespace WinFIMLog.Snapshots
         {
             if (!isIncluded(path)) return;
 
-            var keyMember = new BaselineMember
-            {
-                Identity = Identity(path, SnapshotNodeType.RegistryKey),
-                Path = path,
-                NodeType = SnapshotNodeType.RegistryKey,
-                HashState = HashEvidenceState.NotApplicable
-            };
-            try { keyMember.AclEvidence = key.GetACL(); keyMember.AclState = EvidenceAvailability.Available; }
-            catch (Exception exception) when (IsAccessDenied(exception)) { keyMember.AclState = EvidenceAvailability.AccessDenied; }
-            catch { keyMember.AclState = EvidenceAvailability.Failed; }
+            var keyMember = KeyMember(key, path);
             output.Add(keyMember);
 
             foreach (var valueName in Safe(key.GetValueNames))
@@ -186,23 +216,7 @@ namespace WinFIMLog.Snapshots
                     continue;
                 }
 
-                try
-                {
-                    var value = key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                    output.Add(new BaselineMember
-                    {
-                        Identity = Identity(path + "\\" + valueName, SnapshotNodeType.RegistryValue),
-                        Path = path + "\\" + valueName,
-                        NodeType = SnapshotNodeType.RegistryValue,
-                        HashState = HashEvidenceState.NotApplicable,
-                        AclState = keyMember.AclState,
-                        AclEvidence = keyMember.AclEvidence,
-                        RegistryValueKind = key.GetValueKind(valueName).ToString(),
-                        RegistryValueData = Serialise(value)
-                    });
-                }
-                catch (Exception exception) when (IsAccessDenied(exception)) { output.Add(Unavailable(path + "\\" + valueName, SnapshotNodeType.RegistryValue, EvidenceAvailability.AccessDenied)); }
-                catch { output.Add(Unavailable(path + "\\" + valueName, SnapshotNodeType.RegistryValue, EvidenceAvailability.Failed)); }
+                output.Add(ValueMember(key, keyMember, valueName));
             }
 
             var childNames = Safe(key.GetSubKeyNames);
@@ -217,6 +231,43 @@ namespace WinFIMLog.Snapshots
                 pending.Push((subKey.Length == 0 ? childName : subKey + "\\" + childName,
                     path + "\\" + childName));
             }
+        }
+
+        private static BaselineMember KeyMember(RegistryKey key, string path)
+        {
+            var member = new BaselineMember
+            {
+                Identity = Identity(path, SnapshotNodeType.RegistryKey),
+                Path = path,
+                NodeType = SnapshotNodeType.RegistryKey,
+                HashState = HashEvidenceState.NotApplicable
+            };
+            try { member.AclEvidence = key.GetACL(); member.AclState = EvidenceAvailability.Available; }
+            catch (Exception exception) when (IsAccessDenied(exception)) { member.AclState = EvidenceAvailability.AccessDenied; }
+            catch { member.AclState = EvidenceAvailability.Failed; }
+            return member;
+        }
+
+        private static BaselineMember ValueMember(RegistryKey key, BaselineMember keyMember, string valueName)
+        {
+            var path = keyMember.Path + "\\" + valueName;
+            try
+            {
+                var value = key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                return new BaselineMember
+                {
+                    Identity = Identity(path, SnapshotNodeType.RegistryValue),
+                    Path = path,
+                    NodeType = SnapshotNodeType.RegistryValue,
+                    HashState = HashEvidenceState.NotApplicable,
+                    AclState = keyMember.AclState,
+                    AclEvidence = keyMember.AclEvidence,
+                    RegistryValueKind = key.GetValueKind(valueName).ToString(),
+                    RegistryValueData = Serialise(value)
+                };
+            }
+            catch (Exception exception) when (IsAccessDenied(exception)) { return Unavailable(path, SnapshotNodeType.RegistryValue, EvidenceAvailability.AccessDenied); }
+            catch { return Unavailable(path, SnapshotNodeType.RegistryValue, EvidenceAvailability.Failed); }
         }
 
         private void CaptureRoot(string fullName, List<BaselineMember> output)

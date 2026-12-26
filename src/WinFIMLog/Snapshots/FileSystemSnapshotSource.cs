@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
+using WinFIMLog.Configuration;
 using WinFIMLog.FIM;
 using WinFIMLog.IO.Security;
 
@@ -45,6 +46,34 @@ namespace WinFIMLog.Snapshots
             var output = new List<BaselineMember>(1);
             CaptureNode(path, output, pending: null, cancellationToken);
             return output.FirstOrDefault();
+        }
+
+        /// <summary>Captures an item of an earlier baseline that a scan did not list, or returns null if it is gone.</summary>
+        /// <remarks>
+        /// A file in a folder that cannot be listed can still be opened by its path. A path that now
+        /// leads through a link is a different file, because scans do not follow links.
+        /// </remarks>
+        internal BaselineMember? CaptureKnown(string path, IEnumerable<string> roots,
+            CancellationToken cancellationToken = default) =>
+            roots.Any(root => PathScopeMatcher.IsWithin(root, path) && !IsBelowLink(root, path))
+                ? CaptureItem(path, cancellationToken) : null;
+
+        private static bool IsBelowLink(string root, string path)
+        {
+            for (var folder = Path.GetDirectoryName(path); folder is not null && PathScopeMatcher.IsWithin(root, folder);
+                folder = Path.GetDirectoryName(folder))
+            {
+                try
+                {
+                    if (File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint)) return true;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // Whether the item exists is decided when the item itself is captured.
+                }
+            }
+
+            return false;
         }
 
         internal static string Normalise(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)).ToUpperInvariant();

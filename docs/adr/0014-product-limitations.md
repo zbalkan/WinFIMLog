@@ -23,6 +23,10 @@ best-effort attribution. The following limitations remain explicit.
 * Cursorless filesystem capture is not a transactional point-in-time volume image. Two
   observations agree for every item except those that keep changing. These are stored as last
   seen, so the next baseline usually reports them as changed.
+* A new file in a folder that cannot be listed, or a new item in a registry key that cannot be read,
+  is not found until access is possible again. Items known from the previous baseline are checked by
+  their path, so they are reported as deleted only if they are gone. A known registry value in such
+  a key is reported as changed, because its content is no longer available.
 * Windows can send attribute and size notifications when an unchanged system file is first opened.
   WinFIMLog leaves them out if the NTFS change time shows that the file did not change recently.
   A program that sets this time back through a low-level call can hide an attribute change from

@@ -4,11 +4,9 @@ using System.Threading.Tasks;
 namespace WinFIMLog.FIM
 {
     public interface IBuffer<T>
-        where T : IChange
+        where T : Change
     {
         Task Add(T change);
-
-        Task AddRange(IEnumerable<T> changes);
 
         public int Count();
 

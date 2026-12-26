@@ -62,8 +62,6 @@ namespace WinFIMLog
             }
         }
 
-        protected override Task ExecuteAsync(CancellationToken stoppingToken) => ExecutableTask(stoppingToken);
-
         private async Task CleanupAsync(Task? fileSystemMonitorTask)
         {
             try
@@ -82,17 +80,13 @@ namespace WinFIMLog
             }
         }
 
-        // Workaround for synchronous actions
-        // Reference: https://blog.stephencleary.com/2020/05/backgroundservice-gotcha-startup.html
-        private async Task ExecutableTask(CancellationToken stoppingToken)
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             Task? fileSystemMonitorTask = null;
             Task? scopeRefreshTask = null;
 
             try
             {
-                // Recurring Tier 0 snapshots own completeness. The legacy discovery flag is
-                // retained only for upgrade compatibility and is never an execution gate.
                 fileSystemMonitorTask = _fsMonitor.RunAsync(stoppingToken);
                 scopeRefreshTask = RefreshScopeAsync(stoppingToken);
 

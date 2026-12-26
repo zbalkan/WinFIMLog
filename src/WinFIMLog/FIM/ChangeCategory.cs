@@ -6,8 +6,6 @@
 
         Changed,
 
-        Deleted,
-
-        Discovery
+        Deleted
     }
 }

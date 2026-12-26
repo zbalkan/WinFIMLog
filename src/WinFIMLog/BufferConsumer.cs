@@ -124,10 +124,7 @@ namespace WinFIMLog
                             states.Update(change);
                         }
 
-                        if (change.ChangeCategory != ChangeCategory.Discovery)
-                        {
-                            records.Add((FindingEventFactory.FileSystem(change), false));
-                        }
+                        records.Add((FindingEventFactory.FileSystem(change), false));
                     }
                     Retry(() => _outbox.EnqueueBatch(records, () =>
                     {

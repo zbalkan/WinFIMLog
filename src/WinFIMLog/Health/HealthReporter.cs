@@ -12,7 +12,7 @@ namespace WinFIMLog.Health
         ILocalEventSink eventSink, SnapshotHealthState snapshots, EventOutboxRepository outbox) : IHealthReporter
     {
         public void ClockChanged(ClockChange change) =>
-            Write(HealthEventId.ClockChanged, "ClockChanged", new Dictionary<string, object?>
+            Write(EventIdCatalog.ClockChanged, "ClockChanged", new Dictionary<string, object?>
             {
                 ["Reason"] = change.Reason,
                 ["PreviousTime"] = Text(change.PreviousTime),
@@ -27,15 +27,15 @@ namespace WinFIMLog.Health
                 recordId: change.Reason == ClockChange.BehindRecords ? $"clock-behind-{change.PreviousTime.UtcTicks}" : null);
 
         public void ConfigurationChanged(string previousScopeHash, string newScopeHash) =>
-            Write(HealthEventId.ConfigurationChanged, "ConfigurationChanged", new Dictionary<string, object?>
+            Write(EventIdCatalog.ConfigurationChanged, "ConfigurationChanged", new Dictionary<string, object?>
             { ["PreviousScopeHash"] = previousScopeHash, ["CurrentScopeHash"] = newScopeHash });
 
         public void CoverageGap(string source, string scope, string reason, long lostCount = 1) =>
-                    Write(HealthEventId.CoverageGap, "CoverageGap", new Dictionary<string, object?>
+                    Write(EventIdCatalog.CoverageGap, "CoverageGap", new Dictionary<string, object?>
                     { ["Source"] = source, ["Scope"] = scope, ["Reason"] = reason, ["LostCount"] = lostCount }, true);
 
         public void Heartbeat(HealthMetrics metrics) =>
-            Write(HealthEventId.Heartbeat, "Health", new Dictionary<string, object?>
+            Write(EventIdCatalog.Health, "Health", new Dictionary<string, object?>
             {
                 ["QueueDepth"] = metrics.QueueDepth,
                 ["OldestItemAgeMs"] = metrics.OldestItemAge.TotalMilliseconds,
@@ -60,16 +60,16 @@ namespace WinFIMLog.Health
             });
 
         public void SinkFailure(string sink, string reason, int attempt) =>
-            Write(HealthEventId.SinkFailure, "SinkFailure", new Dictionary<string, object?>
+            Write(EventIdCatalog.SinkFailure, "SinkFailure", new Dictionary<string, object?>
             { ["Sink"] = sink, ["Reason"] = reason, ["Attempt"] = attempt }, true);
 
         public void TpmIntegrityUnavailable(string scope, string reason,
             BaselineAlgorithm fallbackAlgorithm = BaselineAlgorithm.Sha256) =>
-            Write(HealthEventId.TpmIntegrityUnavailable, "TpmIntegrityUnavailable", new Dictionary<string, object?>
+            Write(EventIdCatalog.TpmIntegrityUnavailable, "TpmIntegrityUnavailable", new Dictionary<string, object?>
             { ["Scope"] = scope, ["Reason"] = reason, ["FallbackAlgorithm"] = (int)fallbackAlgorithm }, true);
 
         public void SourceRecovered(string source, string scope, string action) =>
-                            Write(HealthEventId.SourceRecovered, "SourceRecovered", new Dictionary<string, object?>
+                            Write(EventIdCatalog.SourceRecovered, "SourceRecovered", new Dictionary<string, object?>
                             { ["Source"] = source, ["Scope"] = scope, ["Action"] = action });
 
         private long? DatabaseBytes()
@@ -88,16 +88,16 @@ namespace WinFIMLog.Health
         // The database would cut a time to milliseconds, so the outbox gets the final text.
         private static string? Text(DateTimeOffset? time) => time is null ? null : EventFieldFormatter.FormatValue(time);
 
-        private void Write(HealthEventId id, string type, IReadOnlyDictionary<string, object?> fields, bool error = false,
+        private void Write(ushort id, string type, IReadOnlyDictionary<string, object?> fields, bool error = false,
             string? recordId = null)
         {
-            var record = EventContract.Create((ushort)id, type, recordId ?? Guid.NewGuid().ToString("N"), settings.ScopeHash, fields);
+            var record = EventContract.Create(id, type, recordId ?? Guid.NewGuid().ToString("N"), settings.ScopeHash, fields);
             try { eventSink.Write(record, error); }
             catch (Exception exception)
             {
                 // The reporting sink itself may be the failed component. Never recurse through
                 // SinkFailure; log it as a service message instead.
-                logger.LogError(exception, "Structured health record {RecordType} ({EventId}) could not be written", type, (ushort)id);
+                logger.LogError(exception, "Structured health record {RecordType} ({EventId}) could not be written", type, id);
             }
         }
     }

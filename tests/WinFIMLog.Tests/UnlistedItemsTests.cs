@@ -175,8 +175,7 @@ public sealed class UnlistedItemsTests
     {
         var settings = new Settings(configuration);
         return new SnapshotService(repository, settings, NullLogger<SnapshotService>.Instance, new NoHealth(),
-            new SnapshotHealthState(), Options.Create(new RetentionOptions()),
-            new FileSystemBaselineAvailability(repository, settings), new NoTpm());
+            new SnapshotHealthState(), Options.Create(new RetentionOptions()), new NoTpm());
     }
 
     private sealed class NoTpm : ITpmBaselineIntegrity

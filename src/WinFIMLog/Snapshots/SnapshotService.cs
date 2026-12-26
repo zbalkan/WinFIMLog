@@ -20,7 +20,6 @@ namespace WinFIMLog.Snapshots
         private const int MaximumListedPaths = 20;
         private static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(2);
 
-        private readonly FileSystemBaselineAvailability fileSystemBaselineAvailability;
         private readonly Channel<SnapshotRequest> fileSystemRequests = BoundedRequests();
         private readonly IHealthReporter health;
         private readonly ILogger<SnapshotService> logger;
@@ -33,8 +32,7 @@ namespace WinFIMLog.Snapshots
 
         public SnapshotService(BaselineRepository repository, Settings settings,
             ILogger<SnapshotService> logger, IHealthReporter health, SnapshotHealthState state,
-            IOptions<RetentionOptions> retention, FileSystemBaselineAvailability fileSystemBaselineAvailability,
-            ITpmBaselineIntegrity tpmIntegrity)
+            IOptions<RetentionOptions> retention, ITpmBaselineIntegrity tpmIntegrity)
         {
             this.repository = repository;
             this.settings = settings;
@@ -42,7 +40,6 @@ namespace WinFIMLog.Snapshots
             this.health = health;
             this.state = state;
             this.retention = retention.Value;
-            this.fileSystemBaselineAvailability = fileSystemBaselineAvailability;
             this.tpmIntegrity = tpmIntegrity;
         }
 
@@ -110,7 +107,6 @@ namespace WinFIMLog.Snapshots
                     members = AddUnlisted(baseline, members, CaptureKnown);
                 }
                 _ = repository.ReconcileAndCompleteAfterConvergence(baseline, members);
-                fileSystemBaselineAvailability.Refresh(configuration);
                 logger.LogInformation("Completed filesystem baseline {BaselineId} with {ItemCount} members for ScopeHash {ScopeHash}",
                     baseline.Id, baseline.ItemCount, baseline.ScopeHash);
                 if (observation.StillChanging.Count > 0)

@@ -14,7 +14,7 @@ namespace WinFIMLog.Events
                 ChangeCategory.Created => EventIdCatalog.FileSystemCreated,
                 ChangeCategory.Changed => EventIdCatalog.FileSystemChanged,
                 ChangeCategory.Deleted => EventIdCatalog.FileSystemDeleted,
-                _ => throw new ArgumentOutOfRangeException(nameof(change), "Discovery is not an Event Log finding.")
+                _ => throw new ArgumentOutOfRangeException(nameof(change), "The change has no known category.")
             };
             return EventContract.Create(eventId, "FileSystemFinding", change.Id, change.ScopeHash,
                 new Dictionary<string, object?>

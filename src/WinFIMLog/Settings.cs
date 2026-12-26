@@ -71,9 +71,6 @@ namespace WinFIMLog
         /// </exception>
         public string DatabasePath => $"{Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)}\\FIM\\fim.db";
 
-        /// <summary>Maximum concurrent workers used by legacy filesystem discovery.</summary>
-        public int DiscoveryConcurrency { get => ReadState().DiscoveryConcurrency; private set => WriteState().DiscoveryConcurrency = value; }
-
         /// <summary>
         ///     Switch to enable/disable latest-state live projections. Tier 0 and the durable
         ///     delivery outbox always require the local database.
@@ -166,38 +163,6 @@ namespace WinFIMLog
 
         public EffectiveSettings Capture() => Volatile.Read(ref current);
 
-        /// <summary>
-        ///     Filters out the initial list
-        /// </summary>
-        /// <param name="paths">
-        ///     Initial list of file paths
-        /// </param>
-        /// <returns>
-        ///     Filtered out fil paths
-        /// </returns>
-        /// <exception cref="RegexMatchTimeoutException">
-        /// </exception>
-        /// <exception cref="OperationCanceledException">
-        /// </exception>
-        /// <exception cref="AggregateException">
-        /// </exception>
-        /// <exception cref="OverflowException">
-        /// </exception>
-        public List<string> FilterPaths(IEnumerable<string> paths)
-        {
-            var matches = FilterMonitoredPaths(paths);
-
-            matches = FilterOutExcludedPaths(matches);
-
-            matches = FilterOutExcludedExtensions(matches);
-
-            return matches.ToList();
-        }
-
-        public bool IsMonitoredKey(string keyName) => Capture().IsMonitoredKey(keyName);
-
-        public bool IsMonitoredPath(string path) => Capture().IsMonitoredPath(path);
-
         /// <summary>Re-reads policy/preferences and atomically publishes a newly resolved scope.</summary>
         /// <returns>The previous and current hashes and whether effective scope changed.</returns>
         public (string PreviousHash, string CurrentHash, bool Changed) Reload()
@@ -256,7 +221,6 @@ namespace WinFIMLog
             left.TpmIntegrityPublicKey.SequenceEqual(right.TpmIntegrityPublicKey) &&
             left.HashLimitMB == right.HashLimitMB && left.HeartbeatInterval == right.HeartbeatInterval &&
             left.CaptureQueueCapacity == right.CaptureQueueCapacity &&
-            left.DiscoveryConcurrency == right.DiscoveryConcurrency &&
             left.WatcherBufferSizeKB == right.WatcherBufferSizeKB &&
             left.ScopeReresolutionInterval == right.ScopeReresolutionInterval &&
             left.FileSystemSnapshotInterval == right.FileSystemSnapshotInterval &&
@@ -275,38 +239,6 @@ namespace WinFIMLog
             }
 
             return value;
-        }
-
-        private ParallelQuery<string> FilterMonitoredPaths(IEnumerable<string> paths)
-        {
-            var monitoredPaths = ReadState().MonitoredPaths;
-            return from path in paths.AsParallel().WithMergeOptions(ParallelMergeOptions.NotBuffered)
-                   where PathScopeMatcher.IsWithinAny(monitoredPaths, path)
-                   select path;
-        }
-
-        private ParallelQuery<string> FilterOutExcludedExtensions(ParallelQuery<string> matches)
-        {
-            var pattern = ReadState().ExcludedExtensionsPattern;
-            if (pattern == null)
-            {
-                return matches;
-            }
-            return from path in matches.AsParallel().WithMergeOptions(ParallelMergeOptions.NotBuffered)
-                   where !pattern.IsMatch(path)
-                   select path;
-        }
-
-        private ParallelQuery<string> FilterOutExcludedPaths(ParallelQuery<string> matches)
-        {
-            var excludedPaths = ReadState().ExcludedPaths;
-            if (excludedPaths.Length == 0)
-            {
-                return matches;
-            }
-            return from path in matches.AsParallel().WithMergeOptions(ParallelMergeOptions.NotBuffered)
-                   where !PathScopeMatcher.IsWithinAny(excludedPaths, path)
-                   select path;
         }
 
         /// <summary>
@@ -630,19 +562,6 @@ namespace WinFIMLog
             }
 
             CaptureQueueCapacity = captureQueueCapacity;
-
-            var discoveryConcurrency = Registry.ReadDwordValue("DiscoveryConcurrency");
-            if (discoveryConcurrency == -1)
-            {
-                discoveryConcurrency = 2;
-                Registry.WriteDwordValue("DiscoveryConcurrency", discoveryConcurrency);
-            }
-            if (discoveryConcurrency is < 1 or > 64)
-            {
-                throw new InvalidOperationException("DiscoveryConcurrency must be between 1 and 64.");
-            }
-
-            DiscoveryConcurrency = discoveryConcurrency;
 
             var watcherBufferSizeKb = Registry.ReadDwordValue("WatcherBufferSizeKB");
             if (watcherBufferSizeKb == -1)

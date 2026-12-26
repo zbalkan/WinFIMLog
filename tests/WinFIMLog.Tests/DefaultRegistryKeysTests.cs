@@ -1,0 +1,40 @@
+using System;
+using System.Linq;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using WinFIMLog.Configuration;
+
+namespace WinFIMLog.Tests;
+
+[TestClass]
+public sealed class DefaultRegistryKeysTests
+{
+    // Windows reports a change under the key, so the default must be the key and not the value in it.
+    [TestMethod]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\sethc.exe", DisplayName = "Debugger")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows Defender", DisplayName = "DisableAntiSpyware")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Enum\USBSTOR\Disk&Ven_A&Prod_B", DisplayName = "USB storage")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Group Policy\Scripts\Startup\0\0", DisplayName = "Startup script")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Group Policy\Scripts\Shutdown\0\0", DisplayName = "Shutdown script")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", DisplayName = "Policy value Shell")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\Command Processor", DisplayName = "Autorun, 32-bit")]
+    [DataRow(@"HKEY_CURRENT_USER\Software\Microsoft\Command Processor", DisplayName = "Autorun of a user")]
+    [DataRow(@"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Winlogon", DisplayName = "Shell of a user")]
+    [DataRow(@"HKEY_CURRENT_USER\Control Panel\Desktop", DisplayName = "SCRNSAVE.EXE")]
+    [DataRow(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Control Panel\Desktop", DisplayName = "SCRNSAVE.EXE by policy")]
+    [DataRow(@"HKEY_CURRENT_USER\Software\Classes\exefile\shell\runas\command", DisplayName = "IsolatedCommand")]
+    [DataRow(@"HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\UrlSearchHooks", DisplayName = "UrlSearchHooks")]
+    [DataRow(@"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Terminal Server\Install\Software\Microsoft\Windows\CurrentVersion\Run", DisplayName = "Terminal Server Run")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", DisplayName = "Shell, Taskman, System")]
+    [DataRow(@"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Windows", DisplayName = "Load, Run")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\FipsAlgorithmPolicy", DisplayName = "FIPS")]
+    public void The_defaults_include_the_key_that_Windows_uses(string key) =>
+        Assert.IsTrue(new RegistryScopeMatcher(Settings.DefaultMonitoredKeys, []).IsMatch(key), key);
+
+    [TestMethod]
+    public void No_default_is_already_part_of_another()
+    {
+        var keys = Settings.DefaultMonitoredKeys;
+        var redundant = keys.Where((key, index) => new RegistryScopeMatcher(keys.Where((_, other) => other != index), []).IsMatch(key));
+        Assert.AreEqual(string.Empty, string.Join(Environment.NewLine, redundant));
+    }
+}

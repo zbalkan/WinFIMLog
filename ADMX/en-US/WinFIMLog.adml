@@ -17,7 +17,7 @@ The value can be specified between 0 to 3600 seconds. 0 means no heartbeat logs.
 When disabled or not configured, the values in HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog are used. The service creates them with its default paths, so file system monitoring always runs.
 
 Monitored Paths:
-The paths enumerated in this list will be monitored by the WinFIMLog service. Please type each full path in one line without quotation marks, for instance:
+The paths enumerated in this list will be monitored by the WinFIMLog service. Please type each full path in one line without quotation marks. This list replaces the default list completely, so start with the defaults:
 %SystemRoot%\System32
 %SystemRoot%\SysWOW64
 %ProgramFiles%
@@ -28,7 +28,7 @@ The paths enumerated in this list will be monitored by the WinFIMLog service. Pl
 %SYSTEMDRIVE%\Users\*\Documents\WindowsPowerShell
 
 Excluded Paths:
-Paths to exclude from file system monitoring. Please type each full path in one line without quotation marks, for instance:
+Paths to exclude from file system monitoring. Please type each full path in one line without quotation marks. This list replaces the default list completely, so start with the defaults:
 %SystemRoot%\System32\winevt
 %SystemRoot%\System32\sru
 %SystemRoot%\System32\config
@@ -49,7 +49,7 @@ Paths to exclude from file system monitoring. Please type each full path in one 
 %ProgramFiles%\Microsoft OneDrive\StandaloneUpdater\logs
 
 Excluded extensions:
-File extensions to exclude from file system monitoring. Please type each extension in one line with preceding dot without quotation marks or wild cards, for instance:
+File extensions to exclude from file system monitoring. Please type each extension in one line with preceding dot without quotation marks or wild cards. This list replaces the default list completely, so start with the defaults:
 .log
 .evtx
 .etl
@@ -74,11 +74,65 @@ When disabled, the registry is not monitored. File system monitoring is not affe
 When not configured, the values in HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog are used. By default, the registry is monitored.
 
 Monitored Keys:
-Registry keys to monitor. Please type each key in one line without quotation marks, for instance:
+Registry keys to monitor. Please type each key in one line without quotation marks. This list replaces the default list completely, so start with the default keys:
 HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog
-HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Run
-HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce
-HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon
+HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Windows Defender
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders
+HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\Session Manager
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunServicesOnce
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunServices
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunOnce
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders
+HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Windows
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunServicesOnce
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\RunServices
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecurityProviders\SCHANNEL
+HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Cryptography\Configuration\SSL\00010002
+HKEY_CURRENT_USER\Software\Classes\Mscfile\Shell\Open\Command
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\App Paths\Control.exe
+HKEY_CURRENT_USER\Software\Classes\Exefile\Shell\Runas\Command
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Image File Execution Options
+HKEY_LOCAL_MACHINE\System\CurrentControlSet\Enum\USBSTOR
+HKEY_LOCAL_MACHINE\System\CurrentControlSet\Enum\USB
+HKEY_CURRENT_USER\Environment
+HKEY_CURRENT_USER\Control Panel\Desktop
+HKEY_CURRENT_USER\Software\Microsoft\Command Processor
+HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Desktop\Components
+HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Explorer Bars
+HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\Extensions
+HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\UrlSearchHooks
+HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Terminal Server\Install\Software\Microsoft\Windows\CurrentVersion\Run
+HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Winlogon
+HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Winlogon
+HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Run
+HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Control Panel\Desktop
+HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\System\Scripts\Logoff
+HKEY_CURRENT_USER\Software\Wow6432Node\Microsoft\Internet Explorer\Explorer Bars
+HKEY_CURRENT_USER\Software\Wow6432Node\Microsoft\Internet Explorer\Extensions
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Winlogon
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Group Policy\Scripts\Shutdown
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Group Policy\Scripts\Startup
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Run
+HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\RunOnce
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Logoff
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Logon
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Shutdown
+HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Windows\System\Scripts\Startup
+HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Command Processor
+HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Internet Explorer\Explorer Bars
+HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Internet Explorer\Extensions
+HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Internet Explorer\Toolbar
+HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Run
+HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\RunOnce
+HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\LSA
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Keyboard Layout
+HKEY_CURRENT_USER\Keyboard Layout\Preload
 
 Excluded keys:
 Registry keys to exclude from registry monitoring. Please type each key in one line without quotation marks.</string>

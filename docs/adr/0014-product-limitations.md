@@ -23,8 +23,10 @@ best-effort attribution. The following limitations remain explicit.
 * Cursorless filesystem capture is not a transactional point-in-time volume image. Two
   observations agree for every item except those that keep changing. These are stored as last
   seen, so the next baseline usually reports them as changed.
-* A new file in a folder that cannot be listed, or a new item in a registry key that cannot be read,
-  is not found until access is possible again. Items known from the previous baseline are checked by
+* A new item in a registry key that cannot be read is not found until access is possible again. The
+  same is true for a new file in a folder that cannot be listed, unless the NTFS file table of the volume can be read. A file
+  that was created there just before a baseline can be missing until the next one, because the NTFS
+  file table is read from the disk. Items known from the previous baseline are checked by
   their path, so they are reported as deleted only if they are gone. A known registry value in such
   a key is reported as changed, because its content is no longer available.
 * Windows can send attribute and size notifications when an unchanged system file is first opened.

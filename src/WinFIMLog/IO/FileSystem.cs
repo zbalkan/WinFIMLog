@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Filesystem.Ntfs;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
@@ -48,34 +47,6 @@ namespace WinFIMLog.IO
                 }
             }
             return digest;
-        }
-
-        /// <summary>Reads file list from NTFS indexes.</summary>
-        public static ConcurrentBag<string> InvokeNtfsSearch()
-        {
-            var ntfsDrives = DriveInfo.GetDrives()
-                .Where(d => d.DriveFormat == "NTFS");
-
-            var allPaths = new ConcurrentBag<string>();
-
-            Parallel.ForEach(ntfsDrives, driveToAnalyze =>
-            {
-                var ntfsReader = new NtfsReader(driveToAnalyze, RetrieveMode.All);
-                var files = ntfsReader.GetNodes(driveToAnalyze.Name)
-                    .Where(node => (node.Attributes &
-                        (Attributes.Temporary |
-                         Attributes.System |
-                         Attributes.Device |
-                         Attributes.Directory |
-                         Attributes.Offline |
-                         Attributes.ReparsePoint |
-                         Attributes.SparseFile)) == 0)
-                    .Select(node => node.FullName);
-
-                allPaths.AddRange(files);
-            });
-
-            return allPaths;
         }
 
         /// <summary>

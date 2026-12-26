@@ -65,6 +65,43 @@ public sealed class UnlistedItemsTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    public async Task A_new_file_in_a_folder_that_cannot_be_listed_is_found()
+    {
+        var root = new DirectoryInfo(Path.GetFullPath(Directory.CreateTempSubdirectory("winfimlog-hidden-").FullName));
+        var folder = root.CreateSubdirectory("locked");
+        var denyListing = new FileSystemAccessRule(Everyone, FileSystemRights.ListDirectory, AccessControlType.Deny);
+        var databasePath = DatabasePath();
+        using var context = Context(databasePath);
+        try
+        {
+            var security = folder.GetAccessControl();
+            security.AddAccessRule(denyListing);
+            folder.SetAccessControl(security);
+            Assert.ThrowsExactly<UnauthorizedAccessException>(() => Directory.GetFiles(folder.FullName));
+            var repository = new BaselineRepository(context);
+            var service = Service(repository, SettingsAtomicPublicationTests.GenerationForTest("scope", root.FullName));
+            Assert.IsTrue(await service.RunFileSystemSnapshot(CancellationToken.None));
+
+            var hidden = Path.Combine(folder.FullName, "hidden.txt");
+            File.WriteAllText(hidden, "hidden");
+            MftFileListTests.FlushVolume(root.FullName);
+            Assert.IsTrue(await service.RunFileSystemSnapshot(CancellationToken.None));
+
+            Assert.AreSequenceEqual([hidden], repository.PendingResults()
+                .Where(x => x.Change == ReconciliationChange.Created).Select(x => x.NewPath!));
+        }
+        finally
+        {
+            var security = folder.GetAccessControl();
+            security.RemoveAccessRule(denyListing);
+            folder.SetAccessControl(security);
+            root.Delete(true);
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
     public async Task Content_of_a_registry_key_that_cannot_be_read_is_not_reported_as_deleted()
     {
         var path = $@"Software\WinFIMLogTests\{Guid.NewGuid():N}";

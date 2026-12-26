@@ -65,15 +65,12 @@ public sealed class CursorlessSnapshotConvergenceTests
     }
 
     private SnapshotObservation Capture(IReadOnlyList<BaselineMember> first, IReadOnlyList<BaselineMember> second,
-        Func<string, BaselineMember?> observe)
-    {
-        var scans = new Queue<IReadOnlyList<BaselineMember>>([first, second]);
-        return CursorlessSnapshotConvergence.Capture(scans.Dequeue, path =>
+        Func<string, BaselineMember?> observe) =>
+        CursorlessSnapshotConvergence.Capture(() => first, () => second, path =>
         {
             observed.Add(path);
             return observe(path);
         }, () => { });
-    }
 
     private static string? Hash(SnapshotObservation result, string identity) =>
         result.Members.Single(x => x.Identity == identity).ContentHash;

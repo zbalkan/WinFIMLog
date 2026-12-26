@@ -53,7 +53,13 @@ See ADR-0006 for attribute
 semantics.
 
 Cursorless filesystem capture scans the scope twice and then observes only the
-items that differed again, up to three times. An item that still changes is
+items that differed again, up to three times. On an NTFS volume, the first scan
+takes its paths from the Master File Table, which also contains items in folders
+that cannot be listed. The second scan lists the folders. The file table is read
+from the disk and can be slightly out of date, so neither list is trusted alone.
+If the table cannot be read, a service message says so and both scans list the
+folders. The consistency method in the metadata says whether at least one volume
+used its file table; the service messages name each of these volumes. An item that still changes is
 stored as it was last seen and stays in the comparison, so constant changes
 cannot hide it. A service message gives the number of these items and the first
 20 paths. The capture does not show that the whole scope stood still, which a

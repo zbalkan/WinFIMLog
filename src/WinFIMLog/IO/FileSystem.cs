@@ -1,14 +1,11 @@
 ﻿using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Threading.Tasks;
 using Microsoft.Win32;
 using MicrosoftRegistry = Microsoft.Win32.Registry;
-using WinFIMLog.Utils;
 
 namespace WinFIMLog.IO
 {

@@ -78,18 +78,27 @@ namespace WinFIMLog.Snapshots
             try
             {
                 var source = new FileSystemSnapshotSource(configuration.HashLimitMB, configuration.IsMonitoredPath);
+                var fileTableRead = false;
+                IReadOnlyList<string>? ListVolume(string volume, IReadOnlyList<string> roots)
+                {
+                    var paths = MftFileList.TryRead(volume, roots, configuration.IsMonitoredPath, logger, cancellationToken);
+                    fileTableRead |= paths is not null;
+                    return paths;
+                }
+
                 var observation = await Task.Run(() =>
                 {
                     // The scan reads every monitored file at least twice. In background mode Windows
                     // serves the disk requests of other programs first.
                     using var background = new BackgroundThreadMode();
                     return CursorlessSnapshotConvergence.Capture(
+                        () => source.Capture(configuration.MonitoredPaths, ListVolume, cancellationToken),
                         () => source.Capture(configuration.MonitoredPaths, cancellationToken),
                         path => source.CaptureItem(path, cancellationToken),
                         () => cancellationToken.WaitHandle.WaitOne(RecheckInterval));
                 }, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                baseline.ConsistencyMethod = "CursorlessItemAgreement";
+                baseline.ConsistencyMethod = fileTableRead ? "FileTableAndFolderAgreement" : "CursorlessItemAgreement";
                 baseline.ObservationPasses = CursorlessSnapshotConvergence.Passes;
                 BaselineMember? CaptureKnown(BaselineMember known, IReadOnlySet<string> _) =>
                     source.CaptureKnown(known.Path, configuration.MonitoredPaths, cancellationToken);

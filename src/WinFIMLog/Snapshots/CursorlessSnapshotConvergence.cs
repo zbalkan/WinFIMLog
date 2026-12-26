@@ -12,19 +12,21 @@ namespace WinFIMLog.Snapshots
         internal const int Passes = 2;
         private const int Rechecks = 3;
 
-        /// <summary>Scans everything twice and then checks only the items that differed.</summary>
+        /// <summary>Scans everything in two ways and then checks only the items that differed.</summary>
         /// <remarks>
         /// A scan can take longer than the time between two changes on a running host, so two scans may
         /// never be equal as a whole. An item that keeps changing is stored as it was last seen. It is
         /// compared like any other, so constant changes cannot hide it.
         /// </remarks>
+        /// <param name="captureFirst">The first scan. It can list items that the second one cannot see.</param>
+        /// <param name="captureSecond">The second scan.</param>
         /// <param name="observe">Observes one path, or returns null if nothing is there.</param>
         /// <param name="wait">Waits between the checks.</param>
-        internal static SnapshotObservation Capture(Func<IReadOnlyList<BaselineMember>> capture,
-            Func<string, BaselineMember?> observe, Action wait)
+        internal static SnapshotObservation Capture(Func<IReadOnlyList<BaselineMember>> captureFirst,
+            Func<IReadOnlyList<BaselineMember>> captureSecond, Func<string, BaselineMember?> observe, Action wait)
         {
-            var first = ByIdentity(capture());
-            var latest = ByIdentity(capture());
+            var first = ByIdentity(captureFirst());
+            var latest = ByIdentity(captureSecond());
             var differing = first.Values.Concat(latest.Values)
                 .DistinctBy(x => x.Identity, StringComparer.OrdinalIgnoreCase)
                 .Where(x => !SameEvidence(first.GetValueOrDefault(x.Identity), latest.GetValueOrDefault(x.Identity)))

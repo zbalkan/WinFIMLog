@@ -39,6 +39,31 @@ namespace WinFIMLog.Snapshots
             return output;
         }
 
+        /// <summary>Captures the items that a volume lists itself, or lists the folders of a volume that cannot.</summary>
+        /// <param name="listVolume">Returns the paths below the given roots of a volume, or null.</param>
+        internal IReadOnlyList<BaselineMember> Capture(IEnumerable<string> roots,
+            Func<string, IReadOnlyList<string>, IReadOnlyList<string>?> listVolume, CancellationToken cancellationToken = default)
+        {
+            var output = new List<BaselineMember>();
+            foreach (var volume in roots.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase)
+                .GroupBy(root => Path.GetPathRoot(root)!, StringComparer.OrdinalIgnoreCase))
+            {
+                string[] volumeRoots = [.. volume];
+                if (listVolume(volume.Key, volumeRoots) is not { } paths)
+                {
+                    output.AddRange(Capture(volumeRoots, cancellationToken));
+                    continue;
+                }
+
+                foreach (var path in volumeRoots.Concat(paths).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    CaptureNode(path, output, pending: null, cancellationToken);
+                }
+            }
+
+            return output;
+        }
+
         /// <summary>Captures one item without its children, or null if it is gone or excluded.</summary>
         internal BaselineMember? CaptureItem(string path, CancellationToken cancellationToken = default)
         {
@@ -137,6 +162,8 @@ namespace WinFIMLog.Snapshots
         private void CaptureNode(string path, List<BaselineMember> output, Stack<string>? pending,
             CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             // Excluded directories prune their entire subtree; capture and notification
             // admission therefore use exactly the same effective-scope predicate.
             if (!isIncluded(path)) return;

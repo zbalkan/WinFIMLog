@@ -64,6 +64,43 @@ public sealed class FileSystemSnapshotSourceTests
     }
 
     [TestMethod]
+    public void Capture_uses_the_list_of_the_volume_and_checks_each_path()
+    {
+        var root = Directory.CreateTempSubdirectory("winfimlog-listed-");
+        try
+        {
+            var listed = Path.Combine(root.FullName, "listed.txt");
+            var excluded = Path.Combine(root.FullName, "excluded.txt");
+            var gone = Path.Combine(root.FullName, "gone.txt");
+            File.WriteAllText(listed, "listed");
+            File.WriteAllText(excluded, "excluded");
+            File.WriteAllText(Path.Combine(root.FullName, "not listed.txt"), "not listed");
+
+            var members = new FileSystemSnapshotSource(1, path => path != excluded)
+                .Capture([root.FullName], (_, _) => [listed, excluded, gone]);
+
+            Assert.AreSequenceEqual([root.FullName, listed], members.Select(member => member.Path));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [TestMethod]
+    public void Capture_lists_the_folders_of_a_volume_that_has_no_list()
+    {
+        var root = Directory.CreateTempSubdirectory("winfimlog-listed-");
+        try
+        {
+            var file = Path.Combine(root.FullName, "file.txt");
+            File.WriteAllText(file, "file");
+
+            var members = new FileSystemSnapshotSource(1).Capture([root.FullName], (_, _) => null);
+
+            Assert.AreSequenceEqual([root.FullName, file], members.Select(member => member.Path));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [TestMethod]
     public void A_known_path_that_now_leads_through_a_link_is_gone()
     {
         var root = Directory.CreateTempSubdirectory("winfimlog-root-");

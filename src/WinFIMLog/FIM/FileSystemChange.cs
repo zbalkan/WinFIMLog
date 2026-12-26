@@ -84,14 +84,6 @@ namespace WinFIMLog.FIM
             return change;
         }
 
-        public static FileSystemChange? RetrievePreviousChange(string path, ILiteDbContext ctx) => ctx.FileSystemChanges.Query()
-                      .Where(x => x.NormalizedEntity == LiteDbContext.NormalizeEntity(path))
-                      .OrderByDescending(c => c.DateTime)
-                      .FirstOrDefault();
-
-        public static string RetrievePreviousHash(string path, ILiteDbContext ctx)
-                                    => RetrievePreviousChange(path, ctx)?.CurrentHash ?? string.Empty;
-
         /// <summary>Adds the state of the item just before this change.</summary>
         internal void SetPrevious(FileSystemChange? previous)
         {

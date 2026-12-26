@@ -31,6 +31,7 @@ namespace WinFIMLog.FIM
             {
                 foreach (var change in changes)
                 {
+                    ArgumentNullException.ThrowIfNull(change);
                     this.changes.AddLast(change);
                 }
             }

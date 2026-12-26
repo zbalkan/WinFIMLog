@@ -142,21 +142,29 @@ namespace WinFIMLog
 
         private async Task RefreshScopeAsync(CancellationToken stoppingToken)
         {
+            // The scope before a change that is not completely applied yet.
+            string? previousHash = null;
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromSeconds(_settings.ScopeReresolutionInterval), stoppingToken);
                 try
                 {
                     var result = _settings.Reload();
-                    if (!result.Changed)
+                    if (result.Changed)
+                    {
+                        previousHash ??= result.PreviousHash;
+                    }
+
+                    if (previousHash is null)
                     {
                         continue;
                     }
 
                     _fsMonitor.Reconfigure();
                     await ReconfigureRegistryMonitorAsync(stoppingToken);
-                    _health.ConfigurationChanged(result.PreviousHash, result.CurrentHash);
+                    _health.ConfigurationChanged(previousHash, result.CurrentHash);
                     _snapshots.RequestScopeSnapshot("Effective configuration changed");
+                    previousHash = null;
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {

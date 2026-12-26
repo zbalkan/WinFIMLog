@@ -5,6 +5,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'WinFIMLogEvents.ps1')
 $preferences = 'HKLM:\SOFTWARE\WinFIMLog'
 $names = 'ScopeReresolutionInterval', 'WatcherBufferSizeKB', 'HeartbeatInterval'
+$policy = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\WinFIMLog' -ErrorAction SilentlyContinue
+if ($policy -and ($names | Where-Object { $policy.PSObject.Properties[$_] })) { throw 'A policy sets one of the tested values.' }
 $original = @{}
 foreach ($name in $names) { $original[$name] = (Get-ItemProperty $preferences -Name $name).$name }
 
@@ -20,6 +22,7 @@ function Wait-Event([datetime]$After, [int]$Id, [scriptblock]$Condition, [string
 
 try {
     Set-ItemProperty $preferences -Name ScopeReresolutionInterval -Value 10
+    Set-ItemProperty $preferences -Name HeartbeatInterval -Value 30
     $start = Get-Date
     Restart-Service $ServiceName
     Wait-Event $start 7790 { $true } 'the first heartbeat'
@@ -31,7 +34,7 @@ try {
 
     $start = Get-Date
     Set-ItemProperty $preferences -Name WatcherBufferSizeKB -Value $original.WatcherBufferSizeKB
-    Set-ItemProperty $preferences -Name HeartbeatInterval -Value ($original.HeartbeatInterval + 1)
+    Set-ItemProperty $preferences -Name HeartbeatInterval -Value 31
     Wait-Event $start 7794 { $true } 'the valid change after the invalid one'
 }
 finally {

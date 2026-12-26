@@ -82,7 +82,7 @@ public sealed class EventOutboxTests
     }
 
     [TestMethod]
-    public void Uncommitted_acknowledgement_keeps_the_record_pending_and_the_publisher_running()
+    public void Uncommitted_acknowledgement_keeps_the_records_pending_and_the_publisher_running()
     {
         var failing = new FailingCommitContext(context);
         var failingOutbox = new EventOutboxRepository(failing);
@@ -94,12 +94,30 @@ public sealed class EventOutboxTests
         var before = DateTimeOffset.UtcNow;
         Assert.IsTrue(publisher.PublishReady());
 
-        var records = context.EventOutbox.FindAll().OrderBy(record => record.DeliveredAt is null).ToList();
-        Assert.IsNotNull(records[0].DeliveredAt);
-        Assert.IsNull(records[1].DeliveredAt);
-        Assert.AreEqual(1, records[1].DeliveryAttempts);
-        Assert.AreEqual(nameof(InvalidOperationException), records[1].LastError);
-        Assert.IsTrue(records[1].NextAttemptAt > before.AddMilliseconds(900));
+        var records = context.EventOutbox.FindAll().ToList();
+        Assert.HasCount(2, records);
+        foreach (var record in records)
+        {
+            Assert.IsNull(record.DeliveredAt);
+            Assert.AreEqual(1, record.DeliveryAttempts);
+            Assert.AreEqual(nameof(InvalidOperationException), record.LastError);
+            Assert.IsTrue(record.NextAttemptAt > before.AddMilliseconds(900));
+        }
+    }
+
+    [TestMethod]
+    public void Delivered_events_are_confirmed_in_one_transaction()
+    {
+        // A transaction for each event limited the delivery to about 40 events per second.
+        var counting = new FailingCommitContext(context);
+        var countingOutbox = new EventOutboxRepository(counting);
+        countingOutbox.EnqueueBatch(() => Enumerable.Range(0, 100).Select(number => (Record($"event {number}"), false)));
+        counting.Transactions = 0;
+
+        Assert.IsTrue(new EventOutboxPublisher(countingOutbox, new AcceptingWriter(), NullLogger<EventOutboxPublisher>.Instance).PublishReady());
+
+        Assert.AreEqual(0, countingOutbox.PendingCount);
+        Assert.AreEqual(1, counting.Transactions);
     }
 
     [TestInitialize]
@@ -174,15 +192,17 @@ public sealed class EventOutboxTests
     [TestMethod]
     public void Projection_and_outbox_are_committed_atomically()
     {
-        var record = Record("atomic");
-        Assert.Throws<InvalidOperationException>(() => outbox.EnqueueBatch([(record, false)], () =>
-        {
-            context.FileSystemChanges.Insert(new FIM.FileSystemChange { Id = "projection", Entity = "C:\\one" });
-            throw new InvalidOperationException("fault injection");
-        }));
+        Assert.Throws<InvalidOperationException>(() => outbox.EnqueueBatch(Records));
 
         Assert.AreEqual(0, context.FileSystemChanges.Count());
         Assert.AreEqual(0, context.EventOutbox.Count());
+
+        IEnumerable<(EventContract Record, bool Error)> Records()
+        {
+            context.FileSystemChanges.Insert(new FIM.FileSystemChange { Id = "projection", Entity = "C:\\one" });
+            yield return (Record("atomic"), false);
+            throw new InvalidOperationException("fault injection");
+        }
     }
 
     [TestMethod]
@@ -233,7 +253,13 @@ public sealed class EventOutboxTests
         public void Dispose()
         { }
 
-        public bool ExecuteTransaction(Action action) => CommitsToFail-- <= 0 && inner.ExecuteTransaction(action);
+        public int Transactions { get; set; }
+
+        public bool ExecuteTransaction(Action action)
+        {
+            Transactions++;
+            return CommitsToFail-- <= 0 && inner.ExecuteTransaction(action);
+        }
     }
 
     private sealed class FailOnceWriter : IEventRecordWriter

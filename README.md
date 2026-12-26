@@ -242,14 +242,16 @@ Wazuh lowercases the first letter of a field name and leaves out empty fields, s
 - Alert on every 7791, 7793 and 7798, and when 7790 is missing for more than twice the heartbeat interval.
 - Alert on the source `.NET Runtime` in the `Application` log when the text starts with `WinFIMLog could not write to its Event Log channel`.
 
-WinFIMLog guarantees only that an event is written locally. Findings that could not be written wait in the database without a time limit, so a long failure uses disk space. The heartbeat shows their number and age.
+Event 7799 explains times that seem out of order. Its `Reason` tells whether the clock was set or only the time zone or daylight saving time changed.
+
+Findings, coverage gaps and health events wait in the database until they are written to the local channel, without a time limit, so a long failure uses disk space. The heartbeat shows their number and age. Service messages (7770, 7771 and 7780) are not kept and can be lost. WinFIMLog does not know whether a SIEM received an event.
 
 ## Limitations
 
-- Changes made while the service is stopped are found by the next snapshot only if they are still present.
+- What changed while the service was stopped is found by the next snapshot, including deleted items. Only changes that were undone in the meantime are missed.
 - A snapshot is not a copy of a single moment. An item that keeps changing is stored as last seen, so the next snapshot usually reports it as changed.
 - A file that another program holds exclusively has no hash.
-- A new item in a folder or key that cannot be read can stay unknown until access is possible again.
+- A new item in a registry key that cannot be read is not found until access is possible again. New files in a folder that cannot be listed are found only on NTFS volumes, and sometimes one snapshot later.
 - A snapshot reports a renamed file as deleted and created, because items are identified by their path.
 - Only the names of alternate data streams are recorded, not their content.
 - `HKEY_CURRENT_USER` covers the users whose registry is loaded, normally those who are signed in.

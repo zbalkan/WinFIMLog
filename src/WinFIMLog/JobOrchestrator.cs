@@ -3,7 +3,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using WinFIMLog.Configuration;
 using WinFIMLog.FIM;
 using WinFIMLog.Health;
 using WinFIMLog.Jobs;
@@ -143,26 +142,35 @@ namespace WinFIMLog
 
         private async Task RefreshScopeAsync(CancellationToken stoppingToken)
         {
+            // The scope before a change that is not completely applied yet.
+            string? previousHash = null;
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromSeconds(_settings.ScopeReresolutionInterval), stoppingToken);
                 try
                 {
                     var result = _settings.Reload();
-                    if (!result.Changed)
+                    if (result.Changed)
+                    {
+                        previousHash ??= result.PreviousHash;
+                    }
+
+                    if (previousHash is null)
                     {
                         continue;
                     }
 
                     _fsMonitor.Reconfigure();
                     await ReconfigureRegistryMonitorAsync(stoppingToken);
-                    _health.ConfigurationChanged(result.PreviousHash, result.CurrentHash);
+                    _health.ConfigurationChanged(previousHash, result.CurrentHash);
                     _snapshots.RequestScopeSnapshot("Effective configuration changed");
+                    previousHash = null;
                 }
-                catch (ConfigurationValidationException exception)
+                catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     // Keep the last valid scope active. A policy error must be visible but must
-                    // never silently replace or remove existing coverage.
+                    // never silently replace or remove existing coverage. It must not end this
+                    // loop either, or no later change would be applied.
                     _health.CoverageGap("Configuration", _settings.ScopeHash, $"Rejected:{exception.Message}", 0);
                 }
             }

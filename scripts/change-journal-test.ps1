@@ -76,7 +76,8 @@ try {
         $names = @($deleted | ForEach-Object { $_.Fields.TargetFilename } | Sort-Object -Unique)
     } while ($names.Count -lt $BurstCount -and $total -gt $previous + 10 -and (Get-Date) -lt $burst.AddMinutes(15))
     $live = @($deleted | Where-Object { $_.Fields.OccurredAtSource -eq 'Notification' })
-    Assert (Get-WinFIMLogEvent -StartTime $burst -Id 7791 | Select-Object -First 1) 'the burst lost notifications'
+    $lost = Get-WinFIMLogEvent -StartTime $burst -Id 7791 | Where-Object { $_.Fields.Reason -eq 'CaptureQueueFull' -and $_.Fields.Scope -eq $monitored }
+    Assert $lost 'the burst lost notifications'
     Write-Host "$([int]((Get-Date) - $burst).TotalSeconds) seconds, $total events. Deleted files: $BurstCount. Reported live: $($live.Count). Events 7778: $($deleted.Count)."
     Assert ($names.Count -eq $BurstCount) "all $BurstCount files of the burst are reported, found $($names.Count)"
     Write-Host 'Change journal test passed.' -ForegroundColor Green

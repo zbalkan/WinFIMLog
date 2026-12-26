@@ -214,6 +214,35 @@ public sealed class LatestStateProjectionTests
         }
     }
 
+    [TestMethod]
+    [DataRow(-1, "hash 0", null)]
+    [DataRow(1, null, "hash 0")]
+    public async System.Threading.Tasks.Task A_change_from_the_journal_replaces_only_an_older_state(int storedMinutesLater,
+        string? previousHash, string? storedHash)
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-journal-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            var vanished = DateTimeOffset.UtcNow;
+            context.FileSystemChanges.Insert(FileChange("stored", "C:\\a.txt", vanished.AddMinutes(storedMinutesLater), "hash 0"));
+            var deleted = FileChange("deleted", "C:\\a.txt", vanished, string.Empty);
+            deleted.ChangeCategory = ChangeCategory.Deleted;
+            deleted.DateTimeSource = EventTime.Journal;
+            var buffer = new ChangeBuffer<FileSystemChange>();
+            await buffer.Add(deleted);
+
+            Consumer(buffer, new ChangeBuffer<RegistryChange>(), context).ProcessChanges();
+
+            Assert.AreEqual(previousHash, context.EventOutbox.FindById("deleted").Fields["PreviousHash"]);
+            Assert.AreEqual(storedHash ?? string.Empty, context.FileSystemChanges.FindAll().Single().CurrentHash ?? string.Empty);
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
     private static BufferConsumer Consumer(ChangeBuffer<FileSystemChange> fileBuffer, ChangeBuffer<RegistryChange> registryBuffer,
         ILiteDbContext context) => new(NullLogger<JobOrchestrator>.Instance, fileBuffer, registryBuffer, context,
         new Settings(SettingsAtomicPublicationTests.GenerationForTest("scope", "C:\\")),

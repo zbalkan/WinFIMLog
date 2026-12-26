@@ -261,13 +261,13 @@ Findings, coverage gaps and health events wait in the database until they are wr
 - `HKEY_CURRENT_USER` covers the users whose registry is loaded, normally those who are signed in.
 - A key behind a registry link must be configured by its real path. Only the links that belong to Windows are translated.
 - The process and user of a change are best effort. They can be missing, especially after the process has ended, and are not proof of who made it, because impersonation is not visible.
-- A change that is made and undone between two snapshots is missed if its notification is lost, except for files found in the change journal. Known losses are reported as event 7791.
+- A change that is made and undone between two snapshots is missed if its notification is lost. The [change journal](#change-journal) finds files that are gone, but not a file that was changed and restored. Known losses are reported as event 7791.
 - A local administrator can write forged events, or change the service and its database.
 - On a host with many monitored files, the first snapshot can take hours, because it gives way to other programs.
 
 ## Change journal
 
-NTFS can record every change of a drive in a change journal. After lost notifications and after a start of the service, WinFIMLog reads there which monitored files were created, deleted, renamed or moved in the meantime and are gone. They are reported as events 7776 and 7778 with the time of the change, but without hash, permissions or process. A file that was already reported live shortly before the loss can be reported again.
+NTFS can record every change of a drive in a change journal. After lost notifications and after a start of the service, WinFIMLog reads there which monitored files were created, deleted, renamed or moved in the meantime and are gone. They are reported as events 7776 and 7778 with the time of the change, but without process. Hash, size and permissions are given only as previous values, if WinFIMLog knew the file. A file that was already reported live shortly before the loss can be reported again.
 
 A drive of Windows Server can be without a journal. WinFIMLog does not create one and reports this once as event 7771. Check a drive with `fsutil usn queryjournal C:`. To create one with 256 MB:
 

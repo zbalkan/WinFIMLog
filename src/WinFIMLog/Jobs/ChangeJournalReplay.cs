@@ -101,6 +101,11 @@ namespace WinFIMLog.Jobs
 
         private async Task UpdateAsync(string drive, bool missed, bool stopping)
         {
+            if (new DriveInfo(drive) is not { IsReady: true, DriveFormat: "NTFS" })
+            {
+                return;
+            }
+
             using var journal = ChangeJournal.Open(drive);
             if (journal.Query() is not { } range)
             {
@@ -128,10 +133,11 @@ namespace WinFIMLog.Jobs
                 end = await ReplayAsync(drive, journal, range, state) ?? end;
             }
 
-            // After a replay nothing is missing up to its end.
-            state = new State(range.JournalId, missed || stopping ? end : Math.Min(state.Latest, end), end);
+            // After a replay nothing is missing up to its end. A new journal has other positions.
+            var complete = missed || stopping || state.JournalId != range.JournalId;
+            state = new State(range.JournalId, complete ? end : Math.Min(state.Latest, end), end);
             _states[drive] = state;
-            if (stopping && !missed)
+            if (stopping && !missed && _output.Count() == 0)
             {
                 Save(drive, state);
             }
@@ -218,8 +224,7 @@ namespace WinFIMLog.Jobs
             .Select(path => Path.GetPathRoot(path) ?? string.Empty)
             .Where(root => root.Length == 3 && root[1] == ':')
             .Select(root => root[..2].ToUpperInvariant())
-            .Distinct()
-            .Where(drive => new DriveInfo(drive) is { IsReady: true, DriveFormat: "NTFS" });
+            .Distinct();
 
         private State? Load(string drive) => _context.JournalPositions.FindById(drive) is { } stored
             ? new State(unchecked((ulong)stored.JournalId), stored.Position, stored.Position) : null;

@@ -6,9 +6,6 @@
 
 WinFIMLog is a Windows service for monitoring critical directories and Registry keys.
 
-All operational and architecture decisions are indexed in the
-[ADR index](docs/adr/README.md).
-
 ## Usage
 
 1. Publish the service and install it with `WinFIMLog.exe install`.
@@ -224,6 +221,50 @@ Event logs IDs are taken from [WINFIM.NET](https://github.com/redblueteam/WinFIM
 | 7797 | Security audit attribution (optional) |
 | 7798 | TPM baseline integrity unavailable |
 | 7799 | System clock set, or time zone changed |
+
+### Collecting the events
+
+The provider name, channel name, event IDs, event versions and field names are stable. New fields are added at the end together with a higher event version. The wording of the messages can change, so rules must use the fields. All fields are listed in [`WinFIMLog.man`](src/WinFIMLog.EventProvider/WinFIMLog.man). A missing value is empty, control characters are written as `\uXXXX`, and a value above 4096 characters is cut and marked as truncated.
+
+Example for the Wazuh agent:
+
+```xml
+<localfile>
+  <location>DeltaZulu-WinFIMLog-Monitor/Operational</location>
+  <log_format>eventchannel</log_format>
+</localfile>
+```
+
+Wazuh lowercases the first letter of a field name and leaves out empty fields, so `TargetObject` becomes `win.eventdata.targetObject`. For Windows Event Forwarding, use the `RenderedText` format or register the provider on the collector too.
+
+- Remove duplicates by `RecordId`, because an event can be written more than once.
+- Compare registry paths without regard to case.
+- Alert on every 7791, 7793 and 7798, and when 7790 is missing for more than twice the heartbeat interval.
+- Alert on the source `.NET Runtime` in the `Application` log when the text starts with `WinFIMLog could not write to its Event Log channel`.
+
+WinFIMLog guarantees only that an event is written locally. Findings that could not be written wait in the database without a time limit, so a long failure uses disk space. The heartbeat shows their number and age.
+
+## Limitations
+
+- Changes made while the service is stopped are found by the next snapshot only if they are still present.
+- A snapshot is not a copy of a single moment. An item that keeps changing is stored as last seen, so the next snapshot usually reports it as changed.
+- A file that another program holds exclusively has no hash.
+- A new item in a folder or key that cannot be read can stay unknown until access is possible again.
+- A snapshot reports a renamed file as deleted and created, because items are identified by their path.
+- Only the names of alternate data streams are recorded, not their content.
+- `HKEY_CURRENT_USER` covers the users whose registry is loaded, normally those who are signed in.
+- A key behind a registry link must be configured by its real path. Only the links that belong to Windows are translated.
+- The process and user of a change are not proof of who made it. Impersonation is not visible.
+- A local administrator can write forged events, or change the service and its database.
+- On a host with many monitored files, the first snapshot can take hours, because it gives way to other programs.
+
+## Signed baselines
+
+With the policy `Enable TPM-backed baseline integrity hardening`, or `TpmIntegrityMode` set to 1, WinFIMLog signs each completed baseline with a key that cannot leave the TPM. It checks the signature before it compares the next snapshot with that baseline. If the TPM cannot be used, the baseline is completed without a signature and event 7798 is written.
+
+`WinFIMLog.exe uninstall` deletes the key. If that fails, the service stays installed. Test the policy, a second snapshot and the uninstallation on a test computer with the same kind of TPM before you use it in production.
+
+This shows changes to a stored baseline. It does not protect against an administrator who controls the computer.
 
 ## Installation
 

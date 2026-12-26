@@ -44,7 +44,12 @@ public sealed class MftFileListTests
         }
         finally
         {
-            Directory.Delete(Path.Combine(root.FullName, "link"));
+            var link = Path.Combine(root.FullName, "link");
+            if (Directory.Exists(link))
+            {
+                Directory.Delete(link);
+            }
+
             root.Delete(true);
         }
     }

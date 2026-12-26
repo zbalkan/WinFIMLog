@@ -77,6 +77,7 @@ public sealed class UnlistedItemsTests
             var security = folder.GetAccessControl();
             security.AddAccessRule(denyListing);
             folder.SetAccessControl(security);
+            Assert.ThrowsExactly<UnauthorizedAccessException>(() => Directory.GetFiles(folder.FullName));
             var repository = new BaselineRepository(context);
             var service = Service(repository, SettingsAtomicPublicationTests.GenerationForTest("scope", root.FullName));
             Assert.IsTrue(await service.RunFileSystemSnapshot(CancellationToken.None));

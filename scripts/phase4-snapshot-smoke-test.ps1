@@ -40,7 +40,8 @@ try {
     Wait-WinFIMLogEvent $start 7780 { $_.Fields.Message -match 'Completed filesystem baseline' } 'the initial complete filesystem baseline' | Out-Null
     $table = Wait-WinFIMLogEvent $start 7780 { $_.Fields.Message -match 'monitored paths from the NTFS file table' } 'the list from the NTFS file table'
     Write-Host $table.Fields.Message
-    Write-Host "Peak memory of the service: $([math]::Round((Get-Process $ServiceName).PeakWorkingSet64 / 1MB)) MB"
+    $process = Get-Process -Id (Get-CimInstance Win32_Service -Filter "Name='$ServiceName'").ProcessId
+    Write-Host "Peak memory of the service: $([math]::Round($process.PeakWorkingSet64 / 1MB)) MB"
     $changing = Wait-WinFIMLogEvent $start 7780 { $_.Fields.Message -match 'kept changing' } 'the list of items that kept changing'
     # The message shows the first 20 paths only.
     $count = if ($changing.Fields.Message -match 'stores (\d+) items') { [int]$Matches[1] } else { 0 }

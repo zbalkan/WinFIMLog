@@ -57,7 +57,8 @@ namespace WinFIMLog.Snapshots
 
                 foreach (var path in volumeRoots.Concat(paths).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
-                    CaptureNode(path, output, pending: null, cancellationToken);
+                    // The second scan lists the folders and records those that it cannot list.
+                    CaptureNode(path, output, pending: null, cancellationToken, listFolder: false);
                 }
             }
 
@@ -160,7 +161,7 @@ namespace WinFIMLog.Snapshots
         }
 
         private void CaptureNode(string path, List<BaselineMember> output, Stack<string>? pending,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, bool listFolder = true)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -202,7 +203,7 @@ namespace WinFIMLog.Snapshots
             output.Add(member);
 
             // Reparse points are evidence nodes, never traversal roots.
-            if (!directory || reparse) return;
+            if (!directory || reparse || !listFolder) return;
 
             try
             {

@@ -242,7 +242,7 @@ Wazuh lowercases the first letter of a field name and leaves out empty fields, s
 - Alert on every 7791, 7793 and 7798, and when 7790 is missing for more than twice the heartbeat interval.
 - Alert on the source `.NET Runtime` in the `Application` log when the text starts with `WinFIMLog could not write to its Event Log channel`.
 
-Event 7799 explains times that seem out of order. Its `Reason` tells whether the clock was set or only the time zone or daylight saving time changed.
+Event 7799 explains times that seem out of order. Its `Reason` is `ClockSet`, `ClockBehindRecordedEvents` if the clock was behind the recorded events when the service started, or `TimeZoneChanged`, which includes daylight saving time.
 
 Findings, coverage gaps and health events wait in the database until they are written to the local channel, without a time limit, so a long failure uses disk space. The heartbeat shows their number and age. Service messages (7770, 7771 and 7780) are not kept and can be lost. WinFIMLog does not know whether a SIEM received an event.
 

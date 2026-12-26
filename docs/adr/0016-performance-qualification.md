@@ -19,7 +19,7 @@ The service supplies bounded instrumentation rather than claiming an unmeasured 
 envelope. Release qualification must record Windows version, CPU, memory, storage,
 scope item count and watcher count, then capture:
 
-* discovery wall-clock time and database growth;
+* baseline wall-clock time and database growth;
 * callback p50/p95/p99 latency (callbacks only filter, copy and attempt admission);
 * sustained EPS for 30 minutes and a 60-second burst EPS;
 * maximum queue depth, oldest-item age, drops and enrichment failures;
@@ -45,4 +45,4 @@ Registry-root reconciliation first orders distinct configured roots, then uses a
 
 Filesystem snapshot traversal streams each directory's entries and pushes yielded child paths to an explicit work stack. This removes per-directory child-array allocation and preserves children already yielded when an enumerator fails late. The pending-path stack can still grow with the unprocessed traversal frontier, so peak managed memory must be measured on wide trees. Watcher reconfiguration uses case-insensitive hash sets and dictionaries, giving expected linear reconciliation in the number of desired paths and active watchers, apart from operating-system watcher create/dispose cost.
 
-The remaining runtime priorities are measured I/O rather than collection scans: NTFS enumeration, content hashing, ACL and Registry reads, LiteDB and Event Log latency, and the size of the filesystem traversal frontier. Legacy discovery persists paths through a configured maximum degree of parallelism, defaulting to two workers; qualification must record the configured concurrency alongside path count and elapsed time so storage saturation and queue effects remain visible.
+The remaining runtime priorities are measured I/O rather than collection scans: NTFS enumeration, content hashing, ACL and Registry reads, LiteDB and Event Log latency, and the size of the filesystem traversal frontier.

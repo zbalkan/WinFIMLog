@@ -65,12 +65,12 @@ public sealed class LatestStateProjectionTests
         try
         {
             context.FileSystemChanges.Insert(FileChange("old", "C:\\old.txt", DateTimeOffset.UtcNow.AddSeconds(-1), "same"));
-            var fileBuffer = new FileSystemChangeBuffer();
+            var fileBuffer = new ChangeBuffer<FileSystemChange>();
             var renamed = FileChange("rename", "C:\\new.txt", DateTimeOffset.UtcNow, "same");
             renamed.OldPath = "C:\\old.txt";
             renamed.NewPath = "C:\\new.txt";
             await fileBuffer.Add(renamed);
-            var consumer = Consumer(fileBuffer, new RegistryChangeBuffer(), context);
+            var consumer = Consumer(fileBuffer, new ChangeBuffer<RegistryChange>(), context);
 
             Assert.IsTrue(consumer.ProcessChanges());
 
@@ -93,8 +93,8 @@ public sealed class LatestStateProjectionTests
         using var context = CreateContext(databasePath);
         try
         {
-            var fileBuffer = new FileSystemChangeBuffer();
-            var registryBuffer = new RegistryChangeBuffer();
+            var fileBuffer = new ChangeBuffer<FileSystemChange>();
+            var registryBuffer = new ChangeBuffer<RegistryChange>();
             await fileBuffer.Add(FileChange("first", "C:\\Evidence.txt", DateTimeOffset.UtcNow.AddSeconds(-1), "one"));
             await fileBuffer.Add(FileChange("second", "c:\\evidence.txt", DateTimeOffset.UtcNow.AddHours(-1), "two"));
             // The clock was set back between the two changes.
@@ -105,6 +105,37 @@ public sealed class LatestStateProjectionTests
             Assert.AreEqual(1, context.FileSystemChanges.Count());
             Assert.AreEqual("second", context.FileSystemChanges.FindOne(x => x.Entity == "c:\\evidence.txt").Id);
             Assert.AreEqual(2, context.EventOutbox.Count());
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [TestMethod]
+    public async System.Threading.Tasks.Task A_backlog_is_processed_in_the_order_of_the_changes()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-order-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            // More changes than one batch holds, so the two states of a file are in different batches.
+            const int files = 600;
+            var fileBuffer = new ChangeBuffer<FileSystemChange>();
+            foreach (var state in new[] { "old", "new" })
+            {
+                for (var index = 0; index < files; index++)
+                {
+                    await fileBuffer.Add(FileChange($"{state}-{index}", $"C:\\{index}.txt", DateTimeOffset.UtcNow, state));
+                }
+            }
+
+            var consumer = Consumer(fileBuffer, new ChangeBuffer<RegistryChange>(), context);
+            while (consumer.ProcessChanges()) { }
+
+            Assert.AreEqual(files, context.FileSystemChanges.Count());
+            Assert.AreEqual(0, context.FileSystemChanges.Count(x => x.CurrentHash == "old"),
+                "The latest state of a file was replaced by an older one.");
         }
         finally
         {
@@ -125,9 +156,9 @@ public sealed class LatestStateProjectionTests
             }
 
             using var context = CreateContext(databasePath);
-            var fileBuffer = new FileSystemChangeBuffer();
+            var fileBuffer = new ChangeBuffer<FileSystemChange>();
             await fileBuffer.Add(FileChange("new", "c:\\evidence.txt", DateTimeOffset.UtcNow, "new"));
-            var consumer = Consumer(fileBuffer, new RegistryChangeBuffer(), context);
+            var consumer = Consumer(fileBuffer, new ChangeBuffer<RegistryChange>(), context);
 
             Assert.IsTrue(consumer.ProcessChanges());
             Assert.AreEqual(2, context.FileSystemChanges.Count());
@@ -141,7 +172,7 @@ public sealed class LatestStateProjectionTests
         }
     }
 
-    private static BufferConsumer Consumer(FileSystemChangeBuffer fileBuffer, RegistryChangeBuffer registryBuffer,
+    private static BufferConsumer Consumer(ChangeBuffer<FileSystemChange> fileBuffer, ChangeBuffer<RegistryChange> registryBuffer,
         ILiteDbContext context) => new(NullLogger<JobOrchestrator>.Instance, fileBuffer, registryBuffer, context,
         new Settings(SettingsAtomicPublicationTests.GenerationForTest("scope", "C:\\")),
         new RecordingHealth(), new EventOutboxRepository(context));

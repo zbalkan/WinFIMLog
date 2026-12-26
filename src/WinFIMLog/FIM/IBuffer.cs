@@ -12,10 +12,10 @@ namespace WinFIMLog.FIM
 
         public int Count();
 
-        public bool HasNext();
+        /// <summary>Puts a batch that could not be stored back in front of all other changes.</summary>
+        public void Return(IReadOnlyList<T> batch);
 
+        /// <summary>Removes and returns the oldest changes.</summary>
         public List<T> Take(int count);
-
-        public List<T> TakeAll();
     }
 }

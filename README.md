@@ -6,7 +6,7 @@
 
 WinFIMLog is a Windows service for monitoring critical directories and Registry keys. It finds changes in two ways:
 
-- **Snapshots** run at startup and then every six hours by default. They include files, directories, permissions, the names of alternate data streams, and the configured registry keys with their values. Each difference from the previous snapshot is reported as event 7795.
+- **Snapshots** run at startup and then every six hours by default. They include files, directories, permissions, the names of alternate data streams, reparse points without following them, and the configured registry keys with their values. Each difference from the previous snapshot is reported as event 7795.
 - **Live notifications** report a change within moments, with the process and user when they are known.
 
 WinFIMLog evidence supports, but does not replace, incident investigation. Correlate it with sources such as Sysmon events 2, 9, 11, 12, 13, 14, 15, 23 and 26.
@@ -60,7 +60,7 @@ Stop and delete the service from an elevated PowerShell prompt:
 
 The recorded events remain in `%SystemRoot%\System32\winevt\Logs\DeltaZulu-WinFIMLog-Monitor%4Operational.evtx`, and a new installation continues the same log. Add `--remove-events` to delete them as well.
 
-Add `--remove-files` to remove the installed application directory as well. If another program, such as Event Viewer, still uses one of the files, Windows deletes the rest at the next restart.
+Add `--remove-files` to remove the installed application directory as well, together with `--install-dir` if you installed to another directory. If another program, such as Event Viewer, still uses one of the files, Windows deletes the rest at the next restart.
 
 ```powershell
 .\publish\win-x64\WinFIMLog.exe uninstall --remove-files --remove-events
@@ -72,7 +72,7 @@ WinFIMLog works without configuration. It writes its defaults to `HKLM\SOFTWARE\
 
 For Group Policy, copy `WinFIMLog.admx` and the `en-US` folder from [`ADMX`](ADMX) to `PolicyDefinitions`.
 
-Changes apply after the refresh interval, except `CaptureQueueCapacity`, which needs a restart of the service. Lists are `REG_MULTI_SZ` and all other values are `REG_DWORD`.
+Changes apply after the refresh interval, except `CaptureQueueCapacity`, which needs a restart of the service. In this table, lists are `REG_MULTI_SZ` and all other values are `REG_DWORD`.
 
 | Value | Default | Meaning |
 |---|---|---|
@@ -287,6 +287,7 @@ You need .NET 10, and the Windows SDK (`mc.exe` and `rc.exe`) for the event prov
 git clone --recurse-submodules https://github.com/zbalkan/WinFIMLog.git
 
 # Existing clone, after pulling
+git submodule sync --recursive
 git submodule update --init --recursive
 ```
 

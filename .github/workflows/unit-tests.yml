@@ -123,6 +123,10 @@ jobs:
         shell: pwsh
         run: ./scripts/event-provider-test.ps1
 
+      - name: Compare the policy template with the service
+        shell: pwsh
+        run: ./scripts/policy-template-test.ps1
+
       - name: Test event times
         shell: pwsh
         run: ./scripts/event-time-test.ps1

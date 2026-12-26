@@ -20,6 +20,7 @@ namespace WinFIMLog.Jobs
         private readonly ILogger _logger;
         private readonly Settings _settings;
         private readonly ISnapshotCoordinator _snapshots;
+        private readonly Action _replayGap;
         // Monitored directories without watchers, for example because they do not exist yet.
         private readonly HashSet<string> _unwatched = new(StringComparer.OrdinalIgnoreCase);
         private readonly Lock _watcherLock = new();
@@ -28,7 +29,7 @@ namespace WinFIMLog.Jobs
         private bool _stopping;
 
         public FileSystemMonitorJob(ILogger logger, FileSystemCaptureQueue capture, IHealthReporter health,
-            Settings settings, ISnapshotCoordinator snapshots)
+            Settings settings, ISnapshotCoordinator snapshots, Action replayGap)
         {
             _logger = logger;
             _watchers = [];
@@ -36,6 +37,7 @@ namespace WinFIMLog.Jobs
             _health = health;
             _settings = settings;
             _snapshots = snapshots;
+            _replayGap = replayGap;
         }
 
         /// <summary>Applies watcher additions and removals for the effective scope.</summary>
@@ -127,6 +129,8 @@ namespace WinFIMLog.Jobs
         public async Task RunAsync(CancellationToken cancellationToken)
         {
             Reconfigure();
+            // Nothing was watched since the service stopped.
+            _replayGap();
             try
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
@@ -277,6 +281,7 @@ namespace WinFIMLog.Jobs
             }
 
             _health.CoverageGap("FileSystemWatcher", scope, e.GetException().GetType().Name);
+            _replayGap();
             if (restartFailure is not null)
             { _health.CoverageGap("FileSystemWatcher", scope, $"RestartFailed:{restartFailure.GetType().Name}"); return; }
             ReportRecovery(scope, "Watcher source failure");
@@ -301,7 +306,7 @@ namespace WinFIMLog.Jobs
                 configuration.IsMonitoredPath, Moment.Now);
             if (notification is { } value)
             {
-                _capture.TryAdmit(value);
+                Admit(value);
             }
         }
 
@@ -339,9 +344,17 @@ namespace WinFIMLog.Jobs
                 return;
             }
 
-            _capture.TryAdmit(new RawFileSystemNotification(
+            Admit(new RawFileSystemNotification(
                 SenderPath(configuration, path) ?? string.Empty, path, category, Moment.Now,
                 NeedsConfirmation: needsConfirmation));
+        }
+
+        private void Admit(RawFileSystemNotification notification)
+        {
+            if (!_capture.TryAdmit(notification))
+            {
+                _replayGap();
+            }
         }
 
         private void Stop()

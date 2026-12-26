@@ -112,7 +112,8 @@ namespace WinFIMLog
                     var states = new LatestStates<FileSystemChange>(_ctx.FileSystemChanges);
                     foreach (var change in fsChanges)
                     {
-                        if (_settings.EnableLocalDatabase)
+                        // A change from the journal is older than the stored state.
+                        if (_settings.EnableLocalDatabase && change.DateTimeSource != EventTime.Journal)
                         {
                             // The state before a rename is stored under the old name.
                             change.SetPrevious(states.Find(change.OldPath ?? change.Entity));

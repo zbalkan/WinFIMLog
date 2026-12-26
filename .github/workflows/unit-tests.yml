@@ -60,6 +60,16 @@ jobs:
       - name: Build
         run: dotnet build --configuration Release --no-restore
 
+      - name: Create the NTFS change journals
+        shell: pwsh
+        run: |
+          # A drive of Windows Server can be without one, or with a small one.
+          foreach ($drive in @("$env:SystemDrive", (Split-Path $env:TEMP -Qualifier)) | Sort-Object -Unique) {
+            fsutil usn queryjournal $drive
+            fsutil usn createjournal m=0x10000000 a=0x1000000 $drive
+            if ($LASTEXITCODE) { throw "$drive has no change journal." }
+          }
+
       - name: Test
         run: dotnet test --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
 
@@ -119,6 +129,16 @@ jobs:
           ./publish/WinFIMLog.exe install --start
           if ($LASTEXITCODE) { throw "Install failed: $LASTEXITCODE" }
 
+      - name: Create the NTFS change journals
+        shell: pwsh
+        run: |
+          # A drive of Windows Server can be without one, or with a small one.
+          foreach ($drive in @("$env:SystemDrive", (Split-Path $env:TEMP -Qualifier)) | Sort-Object -Unique) {
+            fsutil usn queryjournal $drive
+            fsutil usn createjournal m=0x10000000 a=0x1000000 $drive
+            if ($LASTEXITCODE) { throw "$drive has no change journal." }
+          }
+
       - name: Test the installed provider
         shell: pwsh
         run: ./scripts/event-provider-test.ps1
@@ -134,6 +154,10 @@ jobs:
       - name: Test the configuration refresh
         shell: pwsh
         run: ./scripts/configuration-refresh-test.ps1
+
+      - name: Test the change journal
+        shell: pwsh
+        run: ./scripts/change-journal-test.ps1
 
       - name: Upgrade and uninstall while files are in use
         shell: pwsh

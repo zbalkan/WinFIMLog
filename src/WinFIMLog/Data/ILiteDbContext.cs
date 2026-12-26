@@ -11,6 +11,7 @@ namespace WinFIMLog.Data
         ILiteCollection<BaselineMember> BaselineMembers { get; }
         ILiteCollection<BaselineMetadata> Baselines { get; }
         ILiteCollection<EventOutboxRecord> EventOutbox { get; }
+        ILiteCollection<JournalPosition> JournalPositions { get; }
         ILiteCollection<FileSystemChange> FileSystemChanges { get; }
 
         ILiteCollection<ReconciliationResult> ReconciliationResults { get; }

@@ -33,7 +33,8 @@ namespace WinFIMLog
                       Settings settings,
                       IHealthReporter health,
                       HealthMetrics metrics,
-                      ISnapshotCoordinator snapshots)
+                      ISnapshotCoordinator snapshots,
+                      ChangeJournalReplay journal)
         {
             _logger = logger;
             _settings = settings;
@@ -42,7 +43,7 @@ namespace WinFIMLog
             _snapshots = snapshots;
             _capture = capture;
             _regMonitor = new RegistryMonitorJob(_logger, regStore, settings, snapshots, health);
-            _fsMonitor = new FileSystemMonitorJob(_logger, capture, health, settings, snapshots);
+            _fsMonitor = new FileSystemMonitorJob(_logger, capture, health, settings, snapshots, journal.Request);
         }
 
         public override async Task StopAsync(CancellationToken cancellationToken)

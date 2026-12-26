@@ -92,6 +92,20 @@ namespace WinFIMLog.FIM
         public static string RetrievePreviousHash(string path, ILiteDbContext ctx)
                                     => RetrievePreviousChange(path, ctx)?.CurrentHash ?? string.Empty;
 
+        /// <summary>Adds the state of the item just before this change.</summary>
+        internal void SetPrevious(FileSystemChange? previous)
+        {
+            PreviousHash = previous?.CurrentHash ?? string.Empty;
+            PreviousACL = previous?.ACLs ?? string.Empty;
+            PreviousSizeBytes = previous?.CurrentSizeBytes;
+            if (ChangeCategory == ChangeCategory.Deleted && previous is not null)
+            {
+                // Basic watcher removal notifications carry only the name. Recover directory
+                // listing evidence from the projection built while the object still existed.
+                ObjectType = previous.ObjectType;
+            }
+        }
+
         internal static string GetAclOrEmpty(Func<string> getAcl)
         {
             ArgumentNullException.ThrowIfNull(getAcl);

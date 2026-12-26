@@ -94,7 +94,7 @@ public sealed class FindingEventFactoryTests
         deleted.ObjectType = IO.FileSystem.ObjectType.Unknown;
         deleted.CurrentSizeBytes = null;
 
-        Jobs.FileSystemEnrichmentWorker.ApplyPreviousEvidence(deleted, previous);
+        deleted.SetPrevious(previous);
         var record = FindingEventFactory.FileSystem(deleted);
 
         Assert.AreEqual("File", record.Fields["ObjectType"]);

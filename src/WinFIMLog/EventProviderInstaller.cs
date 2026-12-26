@@ -53,10 +53,8 @@ namespace WinFIMLog
         {
             Unregister(directory);
 
-            // .NET registers this source in the Application log when the service starts. In versions
-            // before 0.2.0 it belonged to a log of the same name, which is left alone.
-            if (EventLog.SourceExists(ServiceInstaller.ServiceName) &&
-                EventLog.LogNameFromSourceName(ServiceInstaller.ServiceName, ".") == "Application")
+            // .NET registers this source in the Application log when the service starts.
+            if (EventLog.SourceExists(ServiceInstaller.ServiceName))
             {
                 EventLog.DeleteEventSource(ServiceInstaller.ServiceName);
             }

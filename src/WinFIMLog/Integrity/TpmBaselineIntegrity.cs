@@ -198,8 +198,7 @@ namespace WinFIMLog.Integrity
                 writer.Write(member.IsSparse);
                 writer.Write(member.IsTemporary);
                 writer.Write(member.IsOffline);
-                if (baseline.Source == BaselineSource.FileSystem &&
-                    baseline.SchemaVersion >= BaselineMetadata.FileSystemSchemaVersion)
+                if (baseline.Source == BaselineSource.FileSystem)
                 {
                     writer.Write(member.IsHidden);
                     writer.Write(member.IsReadOnly);

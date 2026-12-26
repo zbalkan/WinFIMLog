@@ -16,49 +16,6 @@ namespace WinFIMLog.Tests;
 public sealed class LatestStateProjectionTests
 {
     [TestMethod]
-    public void Legacy_projections_are_migrated_only_once()
-    {
-        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-projection-{Guid.NewGuid():N}.db");
-        try
-        {
-            using (var database = new LiteDatabase(databasePath))
-            {
-                var older = FileChange("older-file", "C:\\Evidence.txt", DateTimeOffset.UtcNow.AddMinutes(-1), "old");
-                var newer = FileChange("newer-file", "c:\\evidence.txt", DateTimeOffset.UtcNow, "new");
-                older.NormalizedEntity = string.Empty;
-                newer.NormalizedEntity = string.Empty;
-                database.GetCollection<FileSystemChange>("fileSystemChanges").InsertBulk([older, newer]);
-
-                var olderRegistry = RegistryChange("older-registry", "HKEY_LOCAL_MACHINE\\Software\\Vendor", DateTimeOffset.UtcNow.AddMinutes(-1));
-                var newerRegistry = RegistryChange("newer-registry", "hkey_local_machine\\software\\vendor", DateTimeOffset.UtcNow);
-                olderRegistry.NormalizedEntity = string.Empty;
-                newerRegistry.NormalizedEntity = string.Empty;
-                database.GetCollection<RegistryChange>("registryChanges").InsertBulk([olderRegistry, newerRegistry]);
-            }
-
-            using (var migrated = CreateContext(databasePath))
-            {
-                Assert.IsTrue(migrated.LatestStateMigrationPerformed);
-                Assert.AreEqual(1, migrated.FileSystemChanges.Count());
-                Assert.AreEqual(1, migrated.RegistryChanges.Count());
-                Assert.AreEqual("newer-file", migrated.FileSystemChanges.FindOne(
-                    x => x.NormalizedEntity == "C:\\EVIDENCE.TXT").Id);
-                Assert.AreEqual("newer-registry", migrated.RegistryChanges.FindOne(
-                    x => x.NormalizedEntity == "HKEY_LOCAL_MACHINE\\SOFTWARE\\VENDOR").Id);
-            }
-
-            using var reopened = CreateContext(databasePath);
-            Assert.IsFalse(reopened.LatestStateMigrationPerformed);
-            Assert.AreEqual(1, reopened.FileSystemChanges.Count());
-            Assert.AreEqual(1, reopened.RegistryChanges.Count());
-        }
-        finally
-        {
-            DeleteDatabase(databasePath);
-        }
-    }
-
-    [TestMethod]
     public async System.Threading.Tasks.Task Rename_replaces_the_old_path_projection_and_enters_the_outbox()
     {
         var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-rename-{Guid.NewGuid():N}.db");

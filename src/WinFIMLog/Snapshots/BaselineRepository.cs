@@ -53,7 +53,7 @@ namespace WinFIMLog.Snapshots
             var keep = context.Baselines.Find(x => x.Source == completed.Source &&
                     x.Status == BaselineStatus.Complete).ToList()
                 .GroupBy(x => (x.ScopeHash, x.SourceIdentity, x.SchemaVersion, x.Algorithm))
-                .SelectMany(group => group.OrderByDescending(x => x.Sequence).ThenByDescending(x => x.CompletedAt)
+                .SelectMany(group => group.OrderByDescending(x => x.Sequence)
                     .Take(Math.Max(1, generationsToKeep)))
                 .Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var baseline in context.Baselines.Find(x => x.Source == completed.Source).ToList())
@@ -94,7 +94,7 @@ namespace WinFIMLog.Snapshots
                     x.SourceIdentity == sourceIdentity && x.SchemaVersion == schemaVersion &&
                     x.Algorithm == algorithm && x.Status == BaselineStatus.Complete &&
                     x.Applicability == BaselineApplicability.Current)
-                .ToList().OrderByDescending(x => x.Sequence).ThenByDescending(x => x.CompletedAt).FirstOrDefault();
+                .ToList().OrderByDescending(x => x.Sequence).FirstOrDefault();
 
         /// <summary>
         ///     Reinstates the latest complete baseline for a fallback algorithm after a new TPM
@@ -107,7 +107,7 @@ namespace WinFIMLog.Snapshots
                 .Where(x => x.Id != fallback.Id && x.Source == fallback.Source && x.ScopeHash == fallback.ScopeHash &&
                     x.SourceIdentity == fallback.SourceIdentity && x.SchemaVersion == fallback.SchemaVersion &&
                     x.Algorithm == fallback.Algorithm && x.Status == BaselineStatus.Complete)
-                .ToList().OrderByDescending(x => x.Sequence).ThenByDescending(x => x.CompletedAt).FirstOrDefault();
+                .ToList().OrderByDescending(x => x.Sequence).FirstOrDefault();
             if (previous is null || previous.Applicability == BaselineApplicability.Current)
             {
                 return;

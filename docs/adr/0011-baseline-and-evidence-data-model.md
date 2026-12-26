@@ -34,9 +34,7 @@ embedded writer to live admission; only the final metadata promotion is the
 authority boundary. Complete generations are retained according to
 `Retention:BaselineGenerations`.
 
-The obsolete `FileDiscoveryCompleted` registry value is neither read nor used
-as a snapshot gate. A missing/deleted database therefore causes an immediate
-startup baseline.
+A missing/deleted database causes an immediate startup baseline.
 
 ## Evidence
 
@@ -65,12 +63,7 @@ cannot hide it. A service message gives the number of these items and the first
 20 paths. The capture does not show that the whole scope stood still, which a
 running host never does.
 
-## Migration
-
-Legacy `fileSystemChanges` and `registryChanges` remain historical observations.
-They are not silently promoted to a complete baseline. The first complete scan
-builds the new baseline collections; the old discovery flag remains only so an
-older binary can be rolled back safely.
+## Live collections
 
 Current live collections are latest-state projections keyed logically by entity.
 Every individual finding is retained independently in `eventOutbox` until local

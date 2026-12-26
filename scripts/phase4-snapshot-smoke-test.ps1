@@ -63,12 +63,11 @@ $finding = Wait-WinFIMLogEvent $restart 7795 { $_.Fields.CurrentPath -eq $offlin
     'event 7795 for the offline persistent change'
 $finding | Select-Object TimeCreated, Id, Message | Format-List
 
-# Database deletion must build a complete baseline regardless of the legacy flag.
+# Database deletion must build a complete baseline.
 Stop-Service $ServiceName
 $database = Join-Path $env:ProgramData 'FIM\fim.db'
 Remove-Item -LiteralPath $database -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath "$database-log" -Force -ErrorAction SilentlyContinue
-New-ItemProperty -Path $preferences -Name FileDiscoveryCompleted -PropertyType DWord -Value 1 -Force | Out-Null
 $databaseRestart = Get-Date
 Start-Service $ServiceName
 Wait-WinFIMLogEvent $databaseRestart 7780 { $_.Fields.Message -match 'Completed filesystem baseline' } 'a complete baseline after database deletion' | Out-Null

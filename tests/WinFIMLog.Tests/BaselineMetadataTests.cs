@@ -71,11 +71,9 @@ public sealed class BaselineMetadataTests
         new BaselineMember { ChangeTimeTicks = 1 }.Fingerprint, new BaselineMember { ChangeTimeTicks = 2 }.Fingerprint);
 
     [TestMethod]
-    [DataRow(BaselineMetadata.FileSystemSchemaVersion, true)]
-    [DataRow(1, false)]
-    public void New_evidence_is_signed_and_older_signatures_stay_valid(int schemaVersion, bool signed)
+    public void Metadata_of_files_is_signed()
     {
-        var baseline = new BaselineMetadata { Id = "id", SchemaVersion = schemaVersion };
+        var baseline = new BaselineMetadata { Id = "id" };
         byte[] Hash(BaselineMember member) => TpmBaselineIntegrity.ComputeManifestHash(baseline, [member]);
         var plain = Hash(new BaselineMember());
 
@@ -85,7 +83,7 @@ public sealed class BaselineMetadataTests
             new BaselineMember { SizeBytes = 1 }, new BaselineMember { ChangeTimeTicks = 1 }
         })
         {
-            Assert.AreEqual(signed, !plain.SequenceEqual(Hash(member)));
+            Assert.IsFalse(plain.SequenceEqual(Hash(member)));
         }
     }
 

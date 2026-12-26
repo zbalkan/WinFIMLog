@@ -23,14 +23,6 @@ public sealed class EventContractTests
     }
 
     [TestMethod]
-    [DataRow(0, false)]
-    [DataRow(1, true)]
-    [DataRow(2, true)]
-    [DataRow(3, false)]
-    public void Consumers_have_an_explicit_version_rule(int version, bool expected) =>
-        Assert.AreEqual(expected, EventContract.IsSupported(version));
-
-    [TestMethod]
     public void Contract_factory_rejects_an_id_allocated_to_another_record_type() =>
         Assert.Throws<ArgumentException>(() => EventContract.Create(7790, "RegistryFinding",
             "record", "scope", new Dictionary<string, object?>()));

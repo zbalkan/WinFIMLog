@@ -14,16 +14,14 @@ namespace WinFIMLog.Events
         public string Id { get; set; } = string.Empty;
         public string? LastError { get; set; }
         public DateTimeOffset NextAttemptAt { get; set; }
-        public DateTimeOffset OccurredAt { get; set; }
 
-        /// <summary>The same time in full. The database cuts times to milliseconds.</summary>
+        /// <summary>When it happened, as ticks because the database cuts times to milliseconds.</summary>
         public long OccurredAtUtcTicks { get; set; }
         public string RecordType { get; set; } = string.Empty;
         public int SchemaVersion { get; set; }
         public string ScopeHash { get; set; } = string.Empty;
 
-        public EventContract ToEventContract() => new(
-            EventContract.IsSupported(SchemaVersion) ? EventContract.CurrentSchemaVersion : SchemaVersion, EventId, RecordType,
-            OccurredAtUtcTicks > 0 ? new DateTimeOffset(OccurredAtUtcTicks, TimeSpan.Zero) : OccurredAt, Id, ScopeHash, Fields);
+        public EventContract ToEventContract() => new(SchemaVersion, EventId, RecordType,
+            new DateTimeOffset(OccurredAtUtcTicks, TimeSpan.Zero), Id, ScopeHash, Fields);
     }
 }

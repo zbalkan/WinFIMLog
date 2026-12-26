@@ -3,6 +3,7 @@ name: Unit Tests
 on:
   pull_request:
     paths:
+      - 'ADMX/**'
       - '.github/*.yml'
       - '.github/workflows/*.yml'
       - 'Directory.Build.props'
@@ -15,6 +16,7 @@ on:
   push:
     branches: [ main, master ]
     paths:
+      - 'ADMX/**'
       - '.github/*.yml'
       - '.github/workflows/*.yml'
       - 'Directory.Build.props'
@@ -122,6 +124,10 @@ jobs:
       - name: Test the installed provider
         shell: pwsh
         run: ./scripts/event-provider-test.ps1
+
+      - name: Compare the policy template with the service
+        shell: pwsh
+        run: ./scripts/policy-template-test.ps1
 
       - name: Test event times
         shell: pwsh

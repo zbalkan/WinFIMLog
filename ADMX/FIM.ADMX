@@ -26,10 +26,10 @@
                 <multiText id="presExcludedExtensions" valueName="ExcludedExtensions"/>
                 <boolean id="presEnableLocalDatabase" valueName="EnableLocalDatabase">
                     <trueValue>
-                        <string>1</string>
+                        <decimal value="1"/>
                     </trueValue>
                     <falseValue>
-                        <string>0</string>
+                        <decimal value="0"/>
                     </falseValue>
                 </boolean>
                 <decimal id="presHashLimitMB" valueName="HashLimitMB" required="true"/>

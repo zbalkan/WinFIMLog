@@ -9,14 +9,12 @@
             <string id="polHeartbeat">Configure heartbeat</string>
             <string id="polHeartbeat_HELP">This policy includes the heartbeat settings for WinFIMLog File Integrity Monitoring Service. WinFIMLog Service generates an event log in INFORMATION level in an interval.
             
-If this policy is disabled or not configured, the default value is hardcoded as 60 seconds.
-The value can be specified between 0 to 3600 seconds. 0 means no heartbeat logs.
-
-Interval is not an exact timing. The exact logging will occur on each interval value plus a random offset.</string>
+If this policy is disabled or not configured, the value in HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog is used, which is 60 seconds by default.
+The value can be specified between 0 to 3600 seconds. 0 means no heartbeat logs.</string>
             <string id="polFileSystem">Configure file system monitoring</string>
             <string id="polFileSystem_HELP">This policy includes the file system monitoring settings for WinFIMLog File Integrity Monitoring Service.
 
-When disabled or not configured, there is no default value. Service will run without any monitoring activity.
+When disabled or not configured, the values in HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog are used. The service creates them with its default paths, so file system monitoring always runs.
 
 Monitored Paths:
 The paths enumerated in this list will be monitored by the WinFIMLog service. Please type each full path in one line without quotation marks, for instance:
@@ -24,9 +22,9 @@ The paths enumerated in this list will be monitored by the WinFIMLog service. Pl
 %SystemRoot%\SysWOW64
 %ProgramFiles%
 %ProgramFiles(x86)%
-%PROGRAMDATA%\Microsoft\Windows\Start Menu\Programs\Startup,
-%SYSTEMDRIVE%\Users\*\Downloads,
-%SYSTEMDRIVE%\Users\*\Documents\PowerShell,
+%PROGRAMDATA%\Microsoft\Windows\Start Menu\Programs\Startup
+%SYSTEMDRIVE%\Users\*\Downloads
+%SYSTEMDRIVE%\Users\*\Documents\PowerShell
 %SYSTEMDRIVE%\Users\*\Documents\WindowsPowerShell
 
 Excluded Paths:
@@ -60,17 +58,20 @@ File extensions to exclude from file system monitoring. Please type each extensi
 .db
 
 Enable local database:
-In the first run, the service creates a local database that includes information and metadata of files within the monitored paths, including ACLs and SHA256 hashes.
-The initial discovery generally takes around 30-90 minutes depending on the number of the files. After a discovery scan, the service needs to be restarted.
-By using this checkbox, you can enable or disable the discovery phase. Without a local database, previous hash cannot be calculated.
+The service keeps the latest known state of each changed file and registry key in its local database, including ACLs and SHA256 hashes.
+Without it, events do not contain the previous hash, size and ACL. Baselines and the delivery of events always use the local database and are not affected by this checkbox.
 
 Hashing limit:
 Larger files may take longer processing time and even block the process while calculating SHA256 hashes. By default the files with size 1GB or more are ignored for calculation.
-The spin uses steps of 256 MB to help easy configuration.</string>
+The spin uses steps of 256 MB to help easy configuration.
+
+Configuration refresh interval:
+The time in seconds after which the service applies changes of the configuration and resolves wildcards in paths again. The minimum is 10 seconds, and the default is 30 seconds.</string>
             <string id="polRegistry">Configure registry monitoring</string>
             <string id="polRegistry_HELP">This policy includes the registry monitoring settings for WinFIMLog File Integrity Monitoring Service.
 
-When disabled or not configured, Registry monitoring will not run. Service will run without any monitoring activity.
+When disabled, the registry is not monitored. File system monitoring is not affected.
+When not configured, the values in HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog are used. By default, the registry is monitored.
 
 Monitored Keys:
 Registry keys to monitor. Please type each key in one line without quotation marks, for instance:
@@ -80,7 +81,7 @@ HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce
 HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon
 
 Excluded keys:
-Registry keys to exclude from file system monitoring. Please type each key in one line without quotation marks.</string>
+Registry keys to exclude from registry monitoring. Please type each key in one line without quotation marks.</string>
         </stringTable>
         <presentationTable>
             <presentation id="presHeartbeat">
@@ -90,9 +91,9 @@ Registry keys to exclude from file system monitoring. Please type each key in on
                 <multiTextBox refId="presMonitoredPaths">Monitored paths:</multiTextBox>
                 <multiTextBox refId="presExcludedPaths">Excluded paths:</multiTextBox>
                 <multiTextBox refId="presExcludedExtensions">Excluded extensions:</multiTextBox>
-                <checkBox refId="presEnableLocalDatabase" defaultChecked="false">Enable local database:</checkBox>
+                <checkBox refId="presEnableLocalDatabase" defaultChecked="true">Enable local database:</checkBox>
                 <decimalTextBox refId="presHashLimitMB" defaultValue="1024" spin="true" spinStep="256">Hashing limit:</decimalTextBox>
-                <decimalTextBox refId="presScopeReresolutionInterval" defaultValue="300" spin="true">Wildcard re-resolution interval (seconds):</decimalTextBox>
+                <decimalTextBox refId="presScopeReresolutionInterval" defaultValue="30" spin="true">Configuration refresh interval (seconds):</decimalTextBox>
             </presentation>
             <presentation id="presRegistry">
                 <multiTextBox refId="presMonitoredKeys">Monitored keys:</multiTextBox>

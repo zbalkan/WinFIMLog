@@ -12,7 +12,7 @@ $resources = $texts.policyDefinitionResources.resources
 $defined = @($resources.stringTable.string.id | ForEach-Object { "string.$_" }) +
     @($resources.presentationTable.presentation.id | ForEach-Object { "presentation.$_" })
 $missing = [regex]::Matches($policies.OuterXml, '\$\(([^)]+)\)') | ForEach-Object { $_.Groups[1].Value } |
-    Where-Object { $_ -notin $defined }
+    Where-Object { $_ -cnotin $defined }
 if ($missing) { throw "The template refers to undefined texts or forms: $($missing -join ', ')" }
 
 $defaults = @{}

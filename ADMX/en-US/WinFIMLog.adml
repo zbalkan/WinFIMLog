@@ -87,7 +87,7 @@ Registry keys to exclude from registry monitoring. Please type each key in one l
 
 When disabled, baselines are not signed. When not configured, the value in HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog is used. By default, baselines are not signed.
 
-If no compatible TPM is available, WinFIMLog reports error event 7798 and completes the baseline without a signature.</string>
+If no compatible TPM or key provider is available, or signing fails, WinFIMLog reports error event 7798 and completes the baseline without a signature.</string>
         </stringTable>
         <presentationTable>
             <presentation id="presHeartbeat">

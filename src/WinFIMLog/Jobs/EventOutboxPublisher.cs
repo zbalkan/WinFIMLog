@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
@@ -67,19 +68,24 @@ namespace WinFIMLog.Jobs
                 failure = exception;
             }
 
-            foreach (var item in items)
+            foreach (var item in items.Where(item => !recorded.Contains(item.Id)))
             {
-                if (!recorded.Contains(item.Id))
-                {
-                    Fail(item, failure);
-                    continue;
-                }
+                Fail(item, failure);
+            }
 
-                try
-                {
-                    outbox.Delivered(item);
-                }
-                catch (Exception exception)
+            var confirmed = items.FindAll(item => recorded.Contains(item.Id));
+            if (confirmed.Count == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                outbox.Delivered(confirmed);
+            }
+            catch (Exception exception)
+            {
+                foreach (var item in confirmed)
                 {
                     Fail(item, exception);
                 }

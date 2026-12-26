@@ -98,26 +98,6 @@ namespace WinFIMLog
             }
         }
 
-        /// <summary>Returns only the newest change for each case-insensitive entity identity.</summary>
-        /// <remarks>
-        /// A dictionary provides expected constant-time replacement and retains one reference per
-        /// entity. Do not replace it with GroupBy/OrderBy: that allocates grouping and sort buffers
-        /// on every persistence batch and can regress this reduction from linear time.
-        /// </remarks>
-        private static Dictionary<string, T>.ValueCollection LatestByEntity<T>(List<T> changes) where T : IChange
-        {
-            var latest = new Dictionary<string, T>(changes.Count, StringComparer.OrdinalIgnoreCase);
-            foreach (var change in changes)
-            {
-                if (!latest.TryGetValue(change.Entity, out var current) || change.Order > current.Order)
-                {
-                    latest[change.Entity] = change;
-                }
-            }
-
-            return latest.Values;
-        }
-
         private bool ProcessFileSystemChanges()
         {
             // read from stores as bulk and write to database.
@@ -129,8 +109,21 @@ namespace WinFIMLog
                 try
                 {
                     var records = new List<(EventContract Record, bool Error)>(fsChanges.Count);
+                    var states = new LatestStates<FileSystemChange>(_ctx.FileSystemChanges);
                     foreach (var change in fsChanges)
                     {
+                        if (_settings.EnableLocalDatabase)
+                        {
+                            // The state before a rename is stored under the old name.
+                            change.SetPrevious(states.Find(change.OldPath ?? change.Entity));
+                            if (change.OldPath is not null)
+                            {
+                                states.Remove(change.OldPath);
+                            }
+
+                            states.Update(change);
+                        }
+
                         if (change.ChangeCategory != ChangeCategory.Discovery)
                         {
                             records.Add((FindingEventFactory.FileSystem(change), false));
@@ -140,21 +133,7 @@ namespace WinFIMLog
                     {
                         if (_settings.EnableLocalDatabase)
                         {
-                            foreach (var change in LatestByEntity(fsChanges))
-                            {
-                                change.NormalizedEntity = LiteDbContext.NormalizeEntity(change.Entity);
-                                DeleteFileSystemProjection(change.NormalizedEntity);
-                                if (change.OldPath is not null)
-                                {
-                                    var normalizedOldPath = LiteDbContext.NormalizeEntity(change.OldPath);
-                                    if (!string.Equals(normalizedOldPath, change.NormalizedEntity, StringComparison.Ordinal))
-                                    {
-                                        DeleteFileSystemProjection(normalizedOldPath);
-                                    }
-                                }
-
-                                _ctx.FileSystemChanges.Insert(change);
-                            }
+                            states.Save();
                         }
                     }), "LiteDBOutbox");
                     Debug.WriteLine($"Successfully persisted and enqueued {fsCount} items.");
@@ -173,15 +152,6 @@ namespace WinFIMLog
             return false;
         }
 
-        private void DeleteFileSystemProjection(string normalizedEntity)
-        {
-            var previous = _ctx.FileSystemChanges.FindOne(x => x.NormalizedEntity == normalizedEntity);
-            if (previous is not null)
-            {
-                _ctx.FileSystemChanges.Delete(previous.Id);
-            }
-        }
-
         private bool ProcessRegistryChanges()
         {
             var regCount = Math.Min(_regStore.Count(), BUCKET_SIZE);
@@ -191,13 +161,13 @@ namespace WinFIMLog
                 try
                 {
                     var records = new List<(EventContract Record, bool Error)>(regChanges.Count);
+                    var states = new LatestStates<RegistryChange>(_ctx.RegistryChanges);
                     foreach (var change in regChanges)
                     {
                         if (_settings.EnableLocalDatabase)
                         {
-                            change.NormalizedEntity = LiteDbContext.NormalizeEntity(change.Entity);
-                            change.PreviousACL = _ctx.RegistryChanges.FindOne(
-                                x => x.NormalizedEntity == change.NormalizedEntity)?.ACLs ?? string.Empty;
+                            change.PreviousACL = states.Find(change.Entity)?.ACLs ?? string.Empty;
+                            states.Update(change);
                         }
                         records.Add((FindingEventFactory.Registry(change), false));
                     }
@@ -205,18 +175,7 @@ namespace WinFIMLog
                     {
                         if (_settings.EnableLocalDatabase)
                         {
-                            foreach (var change in LatestByEntity(regChanges))
-                            {
-                                change.NormalizedEntity = LiteDbContext.NormalizeEntity(change.Entity);
-                                var previous = _ctx.RegistryChanges.FindOne(
-                                    x => x.NormalizedEntity == change.NormalizedEntity);
-                                if (previous is not null)
-                                {
-                                    _ctx.RegistryChanges.Delete(previous.Id);
-                                }
-
-                                _ctx.RegistryChanges.Insert(change);
-                            }
+                            states.Save();
                         }
                     }), "LiteDBOutbox");
                     Debug.WriteLine($"Successfully persisted and enqueued {regCount} items.");

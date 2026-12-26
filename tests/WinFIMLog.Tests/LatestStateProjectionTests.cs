@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using LiteDB;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -165,6 +166,90 @@ public sealed class LatestStateProjectionTests
             Assert.IsNotNull(context.FileSystemChanges.FindById("other"));
             Assert.AreEqual("new", context.FileSystemChanges.FindOne(
                 x => x.NormalizedEntity == "C:\\EVIDENCE.TXT").Id);
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [TestMethod]
+    public async System.Threading.Tasks.Task Each_registry_event_shows_the_permissions_just_before_it()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-previous-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            const string key = "HKEY_LOCAL_MACHINE\\Software\\Vendor";
+            var stored = RegistryChange("stored", key, DateTimeOffset.UtcNow);
+            stored.ACLs = "acl 0";
+            context.RegistryChanges.Insert(stored);
+            var buffer = new ChangeBuffer<RegistryChange>();
+            foreach (var acl in new[] { "acl 1", "acl 2" })
+            {
+                var change = RegistryChange(acl, key, DateTimeOffset.UtcNow);
+                change.ACLs = acl;
+                await buffer.Add(change);
+            }
+
+            Consumer(new ChangeBuffer<FileSystemChange>(), buffer, context).ProcessChanges();
+
+            Assert.AreEqual("acl 0", context.EventOutbox.FindById("acl 1").Fields["PreviousAcl"]);
+            Assert.AreEqual("acl 1", context.EventOutbox.FindById("acl 2").Fields["PreviousAcl"]);
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [TestMethod]
+    public async System.Threading.Tasks.Task Each_file_event_shows_the_state_just_before_it()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-previous-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            context.FileSystemChanges.Insert(FileChange("stored", "C:\\a.txt", DateTimeOffset.UtcNow, "hash 0"));
+            var renamed = FileChange("renamed", "C:\\b.txt", DateTimeOffset.UtcNow, "hash 1");
+            renamed.OldPath = "C:\\a.txt";
+            var buffer = new ChangeBuffer<FileSystemChange>();
+            await buffer.Add(FileChange("changed", "C:\\a.txt", DateTimeOffset.UtcNow, "hash 1"));
+            await buffer.Add(renamed);
+            await buffer.Add(FileChange("changed again", "C:\\b.txt", DateTimeOffset.UtcNow, "hash 2"));
+            await buffer.Add(FileChange("new file", "C:\\a.txt", DateTimeOffset.UtcNow, "hash 3"));
+
+            Consumer(buffer, new ChangeBuffer<RegistryChange>(), context).ProcessChanges();
+
+            Assert.AreEqual("hash 0", context.EventOutbox.FindById("changed").Fields["PreviousHash"]);
+            Assert.AreEqual("hash 1", context.EventOutbox.FindById("renamed").Fields["PreviousHash"]);
+            Assert.AreEqual("hash 1", context.EventOutbox.FindById("changed again").Fields["PreviousHash"]);
+            Assert.IsNull(context.EventOutbox.FindById("new file").Fields["PreviousHash"],
+                "The old name belongs to a different file after the rename.");
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [TestMethod]
+    public async System.Threading.Tasks.Task A_renamed_file_that_changes_again_leaves_no_state_under_its_old_name()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-previous-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            context.FileSystemChanges.Insert(FileChange("stored", "C:\\a.txt", DateTimeOffset.UtcNow, "hash 0"));
+            var renamed = FileChange("renamed", "C:\\b.txt", DateTimeOffset.UtcNow, "hash 0");
+            renamed.OldPath = "C:\\a.txt";
+            var buffer = new ChangeBuffer<FileSystemChange>();
+            await buffer.Add(renamed);
+            await buffer.Add(FileChange("changed", "C:\\b.txt", DateTimeOffset.UtcNow, "hash 1"));
+
+            Consumer(buffer, new ChangeBuffer<RegistryChange>(), context).ProcessChanges();
+
+            Assert.AreEqual("changed", context.FileSystemChanges.FindAll().Single().Id);
         }
         finally
         {

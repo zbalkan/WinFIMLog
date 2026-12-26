@@ -4,7 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using WinFIMLog.Data;
 using WinFIMLog.FIM;
 
 namespace WinFIMLog.Jobs
@@ -16,16 +15,14 @@ namespace WinFIMLog.Jobs
         private static readonly TimeSpan NormalizationWindow = TimeSpan.FromMilliseconds(75);
         private readonly FileSystemEventAttributionMonitor _attribution;
         private readonly FileSystemCaptureQueue _capture;
-        private readonly ILiteDbContext _context;
         private readonly ILogger<FileSystemEnrichmentWorker> _logger;
         private readonly IBuffer<FileSystemChange> _output;
         private readonly Settings _settings;
 
-        public FileSystemEnrichmentWorker(FileSystemCaptureQueue capture, ILiteDbContext context,
+        public FileSystemEnrichmentWorker(FileSystemCaptureQueue capture,
             IBuffer<FileSystemChange> output, Settings settings, ILogger<FileSystemEnrichmentWorker> logger)
         {
             _capture = capture;
-            _context = context;
             _output = output;
             _settings = settings;
             _logger = logger;
@@ -103,7 +100,7 @@ namespace WinFIMLog.Jobs
             change.OldPath = raw.OldPath;
             change.NewPath = raw.NewPath;
 
-            // Correlation, hashing, ACL access and database reads all happen here, never
+            // Correlation, hashing and ACL access all happen here, never
             // on the native watcher callback thread.
             if (_attribution.TryFind(raw, out var attribution, out var confidence, out var doubt))
             {
@@ -126,33 +123,10 @@ namespace WinFIMLog.Jobs
                 change.AttributionMissingReason = "NoCorrelatedFileEvent";
             }
 
-            FileSystemChange? previous = null;
-            if (configuration.EnableLocalDatabase)
-            {
-                // A rename's previous projection lives under the old path. Looking up only the
-                // destination would lose prior hash/ACL evidence and could suppress the rename
-                // when the content itself did not change.
-                previous = FileSystemChange.RetrievePreviousChange(raw.OldPath ?? raw.FullPath, _context);
-                ApplyPreviousEvidence(change, previous);
-            }
-
             // The normalization window already folds duplicate native notifications for one
             // logical operation. An admitted notification is integrity evidence even when its
             // final hash, size, and ACL match the latest-state projection.
             await _output.Add(change);
-        }
-
-        internal static void ApplyPreviousEvidence(FileSystemChange change, FileSystemChange? previous)
-        {
-            change.PreviousHash = previous?.CurrentHash ?? string.Empty;
-            change.PreviousACL = previous?.ACLs ?? string.Empty;
-            change.PreviousSizeBytes = previous?.CurrentSizeBytes;
-            if (change.ChangeCategory == ChangeCategory.Deleted && previous is not null)
-            {
-                // Basic watcher removal notifications carry only the name. Recover directory
-                // listing evidence from the projection built while the object still existed.
-                change.ObjectType = previous.ObjectType;
-            }
         }
     }
 }

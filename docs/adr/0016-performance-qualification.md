@@ -39,7 +39,7 @@ mode on Windows Server 2019 (build 17763), the minimum supported version.
 
 ## Complexity analysis
 
-The **latest-state projection** uses a persisted, invariant-normalized entity key and a unique LiteDB index. A normal projection update performs an expected constant-time indexed lookup and replacement for each reduced entity, after the linear, in-memory batch reduction. The versioned schema marker makes the legacy normalization and case-duplicate removal a one-time operation: migration scans each projection linearly, keeps one winner per normalized identity, and writes both projection migrations plus the marker transactionally. Later process starts validate only the two unique indexes rather than re-running full projection scans.
+The **latest-state projection** uses a persisted, invariant-normalized entity key and a unique LiteDB index. A normal projection update performs an expected constant-time indexed lookup and replacement for each reduced entity, after the linear, in-memory batch reduction. At a process start, the projections only need their existing indexes validated, without a full scan.
 
 Registry-root reconciliation first orders distinct configured roots, then uses a case-insensitive hash set to test only segment-delimited ancestors. Its work is therefore dominated by sorting plus the number of path segments examined, rather than comparing every root with every other root. Registry snapshot traversal keeps only lightweight subkey-path work items pending; it opens and disposes each `RegistryKey` as it is processed, bounding live registry handles independently of subtree depth and sibling count.
 

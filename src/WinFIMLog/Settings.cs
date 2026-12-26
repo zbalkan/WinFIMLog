@@ -261,7 +261,7 @@ namespace WinFIMLog
             string[] excludedExtensions = [.. ReadList("ExcludedExtensions", [".log", ".evtx", ".etl", ".wal", ".db-wal", ".db"]).Order()];
             var enableRegistryMonitoring = ReadNumber("EnableRegistryMonitoring", 1) == 1;
             var tpmIntegrityMode = ReadTpmIntegrityMode();
-            var tpmIntegrityPublicKey = ReadTpmIntegrityPublicKey();
+            var tpmIntegrityPublicKey = Registry.ReadBinaryValue("TpmIntegrityPublicKey");
 
             var configuredKeys = ReadList("MonitoredKeys", DefaultMonitoredKeys).ToList();
             ScopeIdentity.EnsureConfigurationKeysMonitored(configuredKeys);
@@ -329,23 +329,9 @@ namespace WinFIMLog
 
         private static TpmIntegrityMode ReadTpmIntegrityMode()
         {
-            var enabledBefore = Registry.ReadDwordValue("EnableTpmIntegrity") == 1;
-            var mode = (TpmIntegrityMode)ReadNumber("TpmIntegrityMode",
-                (int)(enabledBefore ? TpmIntegrityMode.PlatformRsaPssSha256 : TpmIntegrityMode.Disabled));
+            var mode = (TpmIntegrityMode)ReadNumber("TpmIntegrityMode", (int)TpmIntegrityMode.Disabled);
             return Enum.IsDefined(mode) ? mode
                 : throw new ConfigurationValidationException("TpmIntegrityMode is not a supported DWORD value.");
-        }
-
-        private static byte[] ReadTpmIntegrityPublicKey()
-        {
-            var publicKey = Registry.ReadBinaryValue("TpmIntegrityPublicKey");
-            if (publicKey.Length == 0 && Registry.ReadStringValue("TpmIntegrityPublicKey") is { Length: > 0 } earlierFormat)
-            {
-                publicKey = Convert.FromBase64String(earlierFormat);
-                Registry.WriteBinaryValue("TpmIntegrityPublicKey", publicKey);
-            }
-
-            return publicKey;
         }
 
         /// <summary>Expands variables such as %WINDIR% and wildcards such as C:\Users\*\Downloads.</summary>

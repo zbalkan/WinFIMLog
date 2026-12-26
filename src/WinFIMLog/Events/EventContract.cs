@@ -25,9 +25,6 @@ namespace WinFIMLog.Events
                 (occurredAt ?? DateTimeOffset.UtcNow).ToUniversalTime(), recordId,
                 scopeHash, fields);
         }
-
-        /// <remarks>Version 2 only adds a field at the end, which stays empty for a record of version 1.</remarks>
-        public static bool IsSupported(int schemaVersion) => schemaVersion is 1 or CurrentSchemaVersion;
     }
 
     /// <summary>Renders the values of named event fields.</summary>

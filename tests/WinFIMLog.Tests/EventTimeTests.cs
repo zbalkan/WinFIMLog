@@ -55,21 +55,18 @@ public sealed class EventTimeTests
     }
 
     [TestMethod]
-    public void The_outbox_keeps_the_full_time_and_completes_records_of_version_1()
+    public void The_outbox_keeps_the_full_time()
     {
         var stored = new EventOutboxRecord
         {
-            SchemaVersion = 1,
+            SchemaVersion = EventContract.CurrentSchemaVersion,
             EventId = 7777,
             RecordType = "FileSystemFinding",
-            OccurredAt = Changed.AddTicks(-(Changed.Ticks % TimeSpan.TicksPerMillisecond)),
             OccurredAtUtcTicks = Changed.UtcTicks
         };
 
         var record = stored.ToEventContract();
 
         Assert.AreEqual(Changed, record.OccurredAt);
-        Assert.AreEqual(EventContract.CurrentSchemaVersion, record.SchemaVersion);
-        Assert.AreEqual(string.Empty, EventSchemas.Values(record)[^1]);
     }
 }

@@ -31,7 +31,6 @@ namespace WinFIMLog.Jobs
         // FILE_DELETE_ON_CLOSE
         private const long DeleteOnClose = 0x1000;
 
-        private const string LegacySessionNamePrefix = "WinFIMLog-FileIO-";
         private static readonly TimeSpan FlushInterval = TimeSpan.FromMilliseconds(50);
 
         private readonly KernelEventClock _clock = new();
@@ -58,17 +57,6 @@ namespace WinFIMLog.Jobs
             _thread?.Join(TimeSpan.FromSeconds(2));
             _thread = null;
             _started.Dispose();
-        }
-
-        internal static bool IsLegacySessionName(string sessionName)
-        {
-            if (!sessionName.StartsWith(LegacySessionNamePrefix, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
-            return int.TryParse(sessionName.AsSpan(LegacySessionNamePrefix.Length), out var processId) &&
-                   processId > 0;
         }
 
         internal void Start()
@@ -168,7 +156,6 @@ namespace WinFIMLog.Jobs
         {
             try
             {
-                RemoveLegacySessions();
                 using var session = new TraceEventSession(SessionName, null);
                 _session = session;
                 _started.Set();
@@ -234,34 +221,6 @@ namespace WinFIMLog.Jobs
                 process?.ProcessName ?? (status == AttributionStatus.Unavailable ? data.ProcessName : null) ?? string.Empty,
                 _clock.GetTime(data).Utc, process?.Username, process?.UserSid, status, missingReason, process?.Image,
                 process?.StartedAt), now);
-        }
-
-        private void RemoveLegacySessions()
-        {
-            // Versions which included the process ID in the session name could strand one
-            // kernel logger per crash. Reclaim only that application-owned legacy namespace.
-            foreach (var activeSessionName in TraceEventSession.GetActiveSessionNames())
-            {
-                if (!IsLegacySessionName(activeSessionName))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    using var legacySession = TraceEventSession.GetActiveSession(activeSessionName);
-                    legacySession?.Stop();
-                    _logger.LogInformation("Removed orphaned file attribution ETW session {SessionName}.",
-                        activeSessionName);
-                }
-                catch (Exception ex)
-                {
-                    // Failure to remove one logger should not prevent the stable session from
-                    // replacing its own orphan or obscure the actual startup failure.
-                    _logger.LogWarning(ex, "Could not remove legacy file attribution ETW session {SessionName}.",
-                        activeSessionName);
-                }
-            }
         }
 
         private sealed record Marker(string Name)

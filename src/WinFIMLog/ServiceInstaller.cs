@@ -14,9 +14,6 @@ namespace WinFIMLog
         private const string Description = "A File Integrity Monitoring service that keeps track of file changes in specified folders.";
         private const string DisplayName = "WinFIMLog";
 
-        // Versions up to 0.2.2 registered the event provider with these scripts.
-        private static readonly string[] ScriptsOfOlderVersions = ["install-event-channels.ps1", "uninstall-event-channels.ps1"];
-
         // Longer than the host's 30-second shutdown limit, which the event drain may use in full.
         private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(60);
 
@@ -136,10 +133,6 @@ namespace WinFIMLog
             Directory.CreateDirectory(installDirectory);
             FilesInUse.DeleteSetAside(installDirectory);
             var previousInUse = CopyApplicationFiles(Path.GetDirectoryName(sourceExecutable)!, installDirectory, sourceExecutable, targetExecutable);
-            foreach (var script in ScriptsOfOlderVersions)
-            {
-                File.Delete(Path.Combine(installDirectory, script));
-            }
 
             var quotedBinaryPath = Quote(targetExecutable);
             if (serviceExists)

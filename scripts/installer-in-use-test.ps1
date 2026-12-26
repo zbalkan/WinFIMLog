@@ -79,9 +79,6 @@ try {
     if (-not $policyExisted) { New-Item $policy -Force | Out-Null }
     New-ItemProperty $policy -Name EnableScripts -Value 1 -PropertyType DWord -Force | Out-Null
     New-ItemProperty $policy -Name ExecutionPolicy -Value AllSigned -Force | Out-Null
-    # Versions up to 0.2.2 installed scripts.
-    $scripts = 'install-event-channels.ps1', 'uninstall-event-channels.ps1' | ForEach-Object { Join-Path $directory $_ }
-    $scripts | ForEach-Object { Set-Content -LiteralPath $_ -Value 'exit 1' }
 
     Assert ((Invoke-Installer 'install', '--start') -eq 0) 'the upgrade succeeds'
     Assert ($output -match 'Close Event Viewer') 'the upgrade says which programs show old event texts'
@@ -89,7 +86,6 @@ try {
     Assert ($output -eq '') 'the quiet installation writes nothing'
     # Windows needs a moment to close the previous event channel.
     foreach ($repeat in 1..3) { Assert ((Invoke-Installer 'install', '--start') -eq 0) 'another installation right after succeeds' }
-    Assert (-not ($scripts | Where-Object { Test-Path -LiteralPath $_ })) 'the upgrade removes the scripts of older versions'
     Assert ((& wevtutil.exe ep) -contains 'DeltaZulu-WinFIMLog-Monitor') 'the event provider is registered'
     (Get-Service WinFIMLog).WaitForStatus('Running', [TimeSpan]::FromSeconds(60))
     Assert ((Get-Service WinFIMLog).Status -eq 'Running') 'the service runs after the upgrade'

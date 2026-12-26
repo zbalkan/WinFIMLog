@@ -36,7 +36,7 @@ public sealed class TpmBaselineIntegrityTests
     }
 
     [TestMethod]
-    public void Legacy_sha_only_baseline_without_signature_remains_compatible()
+    public void Baseline_without_tpm_signing_needs_no_signature()
     {
         var baseline = Baseline(itemCount: 0);
         baseline.Algorithm = BaselineAlgorithm.Sha256;

@@ -40,7 +40,7 @@ The user comes from the kernel event of the process start, so it stays available
 
 Ordinary kernel process attribution is **not impersonation-safe**. It identifies the process, not necessarily the effective token on the thread which performed an operation. Consumers must not reinterpret a process account as a native subject.
 
-The filesystem attribution tier owns one machine-wide ETW session named `WinFIMLog-FileIO`. The stable name lets startup replace a session left behind by an unclean service exit instead of consuming another kernel logger. On upgrade, startup also removes orphaned sessions created by older releases under the `WinFIMLog-FileIO-<pid>` naming scheme. Administrator rights are still required to enable the kernel provider.
+The filesystem attribution tier owns one machine-wide ETW session named `WinFIMLog-FileIO`. The stable name lets startup replace a session left behind by an unclean service exit instead of consuming another kernel logger. Administrator rights are still required to enable the kernel provider.
 
 ## Optional SACL/Security tier
 

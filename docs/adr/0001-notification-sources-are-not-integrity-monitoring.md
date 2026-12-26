@@ -15,8 +15,7 @@ The rejected alternative was a hybrid durable journal. It would require durable
 append and source cursors before acknowledging every source event, which neither
 `FileSystemWatcher` nor the current registry ETW source can supply end to end.
 
-## Guarantees and migration
+## Guarantees
 
 Gaps are explicit and persistent differences are reconciled by the next stable
-snapshot. Legacy discovery data is not promoted to completeness evidence and the
-legacy completion flag is not authoritative.
+snapshot.

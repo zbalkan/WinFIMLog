@@ -17,7 +17,7 @@ successfully delivered outbox envelopes. Pending envelopes are never removed by
 retention. `Retention:BaselineGenerations` (integer, default `2`) controls the
 number of complete membership generations retained per source.
 
-WinFIMLog reads machine policy from `HKLM\SOFTWARE\WinFIMLog` preference. Policy is never written by the service. Defaults are created only in the new preference key. Both active locations are mandatory monitored scope and cannot be excluded.
+WinFIMLog reads each value from the machine policy in `HKLM\SOFTWARE\Policies\WinFIMLog` and, if it is not set there, from the preference in `HKLM\SOFTWARE\WinFIMLog`. Policy is never written by the service. Defaults are created only in the preference key. Both active locations are mandatory monitored scope and cannot be excluded.
 
 | Value | Type | Default | Validation and effect |
 |---|---|---|---|
@@ -32,7 +32,7 @@ WinFIMLog reads machine policy from `HKLM\SOFTWARE\WinFIMLog` preference. Policy
 | `HeartbeatInterval` | `REG_DWORD` | `60` | Seconds; `0` disables heartbeat. |
 | `CaptureQueueCapacity` | `REG_DWORD` | `8192` | Must exceed zero; runtime changes are rejected and require service restart because admission capacity is fixed at construction. |
 | `WatcherBufferSizeKB` | `REG_DWORD` | `64` | 8–64 KiB. |
-| `ScopeReresolutionInterval` | `REG_DWORD` | `300` | At least 10 seconds; controls policy refresh and wildcard re-resolution. |
+| `ScopeReresolutionInterval` | `REG_DWORD` | `30` | At least 10 seconds; controls policy refresh and wildcard re-resolution. |
 | `FileSystemSnapshotInterval` | `REG_DWORD` | `21600` | At least 60 seconds; Tier 0 filesystem scan interval and principal component of the detection SLA. |
 | `RegistrySnapshotInterval` | `REG_DWORD` | `21600` | At least 60 seconds; independent Tier 0 registry scan interval. |
 

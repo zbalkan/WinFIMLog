@@ -24,8 +24,7 @@ public sealed class SnapshotCoordinationTests
             var repository = new BaselineRepository(context);
             var service = new SnapshotService(repository, settings,
                 NullLogger<SnapshotService>.Instance, new RecordingHealth(), new SnapshotHealthState(),
-                Options.Create(new RetentionOptions()), new FileSystemBaselineAvailability(repository, settings),
-                new UnavailableTpmIntegrity());
+                Options.Create(new RetentionOptions()), new UnavailableTpmIntegrity());
 
             for (var index = 0; index < 10_000; index++)
             {

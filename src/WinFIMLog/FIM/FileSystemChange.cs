@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Security;
 using NUlid;
-using WinFIMLog.Data;
 using WinFIMLog.IO.Security;
 using static WinFIMLog.IO.FileSystem;
 

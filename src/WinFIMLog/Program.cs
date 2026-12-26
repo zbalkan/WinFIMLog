@@ -63,7 +63,6 @@ namespace WinFIMLog
                     _ = services.AddOptions<LiteDbOptions>()
                         .Configure<Settings>((options, settings) => options.DatabasePath = settings.DatabasePath);
                     _ = services.AddSingleton<ILiteDbContext, LiteDbContext>();
-                    _ = services.AddSingleton<BackgroundWorkerQueue>();
                     _ = services.AddSingleton<IBuffer<FileSystemChange>, ChangeBuffer<FileSystemChange>>();
                     _ = services.AddSingleton<IBuffer<RegistryChange>, ChangeBuffer<RegistryChange>>();
                     _ = services.AddSingleton<HealthMetrics>();
@@ -81,7 +80,6 @@ namespace WinFIMLog
                     _ = services.AddSingleton<FileSystemCaptureQueue>();
                     _ = services.AddSingleton<ITpmBaselineIntegrity, TpmBaselineIntegrity>();
                     _ = services.AddSingleton<BaselineRepository>();
-                    _ = services.AddSingleton<FileSystemBaselineAvailability>();
                     // Reject invalid settings before any source or snapshot hosted service starts.
                     _ = services.AddHostedService<SettingsStartupValidator>();
                     // Optional and deliberately independent of snapshot/completeness services.

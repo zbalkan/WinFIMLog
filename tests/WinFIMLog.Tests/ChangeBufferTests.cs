@@ -12,7 +12,9 @@ public sealed class ChangeBufferTests
     public async Task A_batch_that_could_not_be_stored_is_taken_first_again()
     {
         var buffer = new ChangeBuffer<FileSystemChange>();
-        await buffer.AddRange([Change("1"), Change("2"), Change("3")]);
+        await buffer.Add(Change("1"));
+        await buffer.Add(Change("2"));
+        await buffer.Add(Change("3"));
         var failed = buffer.Take(2);
         await buffer.Add(Change("4"));
 

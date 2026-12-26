@@ -13,7 +13,7 @@ using WinFIMLog.Snapshots;
 
 namespace WinFIMLog.Jobs
 {
-    internal partial class FileSystemMonitorJob : IMonitor
+    internal partial class FileSystemMonitorJob : IDisposable
     {
         private readonly FileSystemCaptureQueue _capture;
         private readonly IHealthReporter _health;

@@ -8,7 +8,7 @@ namespace WinFIMLog.FIM
     /// <summary>Holds changes in the order in which they arrived until they are stored.</summary>
     /// <remarks>The stored state of an item is its last change, so the order must never be lost.</remarks>
     public sealed class ChangeBuffer<T> : IBuffer<T>
-        where T : IChange
+        where T : Change
     {
         private readonly LinkedList<T> changes = new();
         private readonly Lock gate = new();
@@ -19,21 +19,6 @@ namespace WinFIMLog.FIM
             lock (gate)
             {
                 changes.AddLast(change);
-            }
-
-            return Task.CompletedTask;
-        }
-
-        public Task AddRange(IEnumerable<T> changes)
-        {
-            ArgumentNullException.ThrowIfNull(changes);
-            lock (gate)
-            {
-                foreach (var change in changes)
-                {
-                    ArgumentNullException.ThrowIfNull(change);
-                    this.changes.AddLast(change);
-                }
             }
 
             return Task.CompletedTask;

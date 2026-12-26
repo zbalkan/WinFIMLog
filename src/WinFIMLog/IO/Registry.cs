@@ -10,7 +10,6 @@ namespace WinFIMLog.IO
     /// </summary>
     internal static class Registry
     {
-        private const string LegacyPreferenceKeyName = @"SOFTWARE\WinFIMLog";
         private const string PolicyKeyName = @"SOFTWARE\Policies\WinFIMLog";
         private const string PreferenceKeyName = @"SOFTWARE\WinFIMLog";
         public static RegistryHive Hive => RegistryHive.LocalMachine;
@@ -31,10 +30,8 @@ namespace WinFIMLog.IO
         public static bool EffectiveValueExists(string value)
         {
             using var policy = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PolicyKeyName, false);
-            using var legacy = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(LegacyPreferenceKeyName, false);
             return policy?.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames) != null ||
-                   Root.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames) != null ||
-                   legacy?.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames) != null;
+                   Root.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames) != null;
         }
 
         /// <summary> Translates the Registry value data in Dword to Int32 </summary> <param
@@ -180,11 +177,9 @@ namespace WinFIMLog.IO
         private static object? ReadEffectiveValue(string value)
         {
             using var policy = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PolicyKeyName, false);
-            using var legacy = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(LegacyPreferenceKeyName, false);
             return ConfigurationPrecedence.Resolve(
                 policy?.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames),
-                Root.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames),
-                legacy?.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames));
+                Root.GetValue(value, null, RegistryValueOptions.DoNotExpandEnvironmentNames));
         }
     }
 }

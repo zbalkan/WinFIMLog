@@ -69,6 +69,8 @@ namespace WinFIMLog
             @"HKEY_CURRENT_USER\Software\Microsoft\Internet Explorer\UrlSearchHooks",
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Terminal Server\Install\Software\Microsoft\Windows\CurrentVersion\Run",
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Winlogon",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Winlogon",
+            @"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Run",
             @"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\Control Panel\Desktop",
             @"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\System\Scripts\Logoff",
             @"HKEY_CURRENT_USER\Software\Wow6432Node\Microsoft\Internet Explorer\Explorer Bars",

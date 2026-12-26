@@ -3,7 +3,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using WinFIMLog.Configuration;
 using WinFIMLog.FIM;
 using WinFIMLog.Health;
 using WinFIMLog.Jobs;
@@ -159,10 +158,11 @@ namespace WinFIMLog
                     _health.ConfigurationChanged(result.PreviousHash, result.CurrentHash);
                     _snapshots.RequestScopeSnapshot("Effective configuration changed");
                 }
-                catch (ConfigurationValidationException exception)
+                catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     // Keep the last valid scope active. A policy error must be visible but must
-                    // never silently replace or remove existing coverage.
+                    // never silently replace or remove existing coverage. It must not end this
+                    // loop either, or no later change would be applied.
                     _health.CoverageGap("Configuration", _settings.ScopeHash, $"Rejected:{exception.Message}", 0);
                 }
             }

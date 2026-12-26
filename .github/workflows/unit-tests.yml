@@ -68,8 +68,8 @@ jobs:
       - name: Validate policy XML
         shell: pwsh
         run: |
-          [xml](Get-Content -Raw ADMX/FIM.ADMX) | Out-Null
-          [xml](Get-Content -Raw ADMX/en-US/FIM.ADML) | Out-Null
+          [xml](Get-Content -Raw ADMX/WinFIMLog.admx) | Out-Null
+          [xml](Get-Content -Raw ADMX/en-US/WinFIMLog.adml) | Out-Null
 
       - name: Validate Markdown links
         shell: pwsh

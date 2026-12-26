@@ -14,13 +14,13 @@ WinFIMLog continues to calculate **SHA-256** content hashes for every eligible f
 | Optional baseline evidence | Binary RSA-PSS/SHA-256 signature over a versioned, binary canonical baseline manifest |
 | TPM key provider | Microsoft Platform Crypto Provider |
 | TPM key name | `WinFIMLog.BaselineIntegrity.v1` machine key |
-| Local public key record | Binary `Settings.TpmIntegrityPublicKey`, resolved from policy, preference, then legacy registry values |
+| Local public key record | Binary `Settings.TpmIntegrityPublicKey`, resolved from policy, then preference |
 | Policy switch | `HKLM\SOFTWARE\Policies\WinFIMLog\TpmIntegrityMode` (`REG_DWORD`) |
 | Fallback signal | Event ID **7798**, record type `TpmIntegrityUnavailable`, channel `DeltaZulu-WinFIMLog-Monitor/Operational` |
 
 ## Group Policy deployment
 
-Copy `policy/WinFIMLog/WinFIMLog.admx` to the Central Store `PolicyDefinitions` directory and copy `policy/WinFIMLog/adml/en-US/WinFIMLog.adml` to its `en-US` subdirectory. In Group Policy Management, configure the following computer policy:
+Copy `ADMX/WinFIMLog.admx` to the Central Store `PolicyDefinitions` directory and copy `ADMX/en-US/WinFIMLog.adml` to its `en-US` subdirectory. In Group Policy Management, configure the following computer policy:
 
 > **Computer Configuration → Policies → Administrative Templates → WinFIMLog → Enable TPM-backed baseline integrity hardening**
 
@@ -39,7 +39,7 @@ Run this qualification on a dedicated Windows device or virtual machine with a c
 
 ## Lifecycle and retirement
 
-The service creates the named machine key only when TPM hardening is enabled and a baseline is prepared. It stores the public SubjectPublicKeyInfo bytes through `Settings.StoreTpmIntegrityPublicKey`, which writes binary local preference data and atomically republishes the effective settings generation. Reads use `Settings.TpmIntegrityPublicKey`, so the normal policy, preference, and legacy-registry precedence applies consistently before signing and before verifying a signed baseline.
+The service creates the named machine key only when TPM hardening is enabled and a baseline is prepared. It stores the public SubjectPublicKeyInfo bytes through `Settings.StoreTpmIntegrityPublicKey`, which writes binary local preference data and atomically republishes the effective settings generation. Reads use `Settings.TpmIntegrityPublicKey`, so the normal policy and preference precedence applies consistently before signing and before verifying a signed baseline.
 
 Retention is evaluated per comparable baseline lineage, including algorithm, so successful TPM baselines cannot evict the latest filesystem or registry fallback lineage. The binary manifest independently encodes nullable values, byte arrays, member fields, and metadata that affect reconciliation; this avoids delimiter collisions and distinguishes missing evidence from present-but-empty evidence.
 

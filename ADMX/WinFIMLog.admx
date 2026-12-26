@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions" xsi:schemaLocation="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions ../Schema/PolicyDefinitionFiles.xsd">
     <policyNamespaces>
-        <target prefix="fim" namespace="fim"/>
+        <target prefix="winfimlog" namespace="WinFIMLog.Policies"/>
         <using prefix="windows" namespace="Microsoft.Policies.Windows"/>
     </policyNamespaces>
     <supersededAdm fileName="" />
@@ -49,6 +49,16 @@
                 <multiText id="presMonitoredKeys" valueName="MonitoredKeys"/>
                 <multiText id="presExcludedKeys" valueName="ExcludedKeys"/>
             </elements>
+        </policy>
+        <policy name="polTpmIntegrity" displayName="$(string.polTpmIntegrity)" explainText="$(string.polTpmIntegrity_HELP)" key="SOFTWARE\Policies\WinFIMLog" valueName="TpmIntegrityMode" class="Machine">
+            <parentCategory ref="WinFIMLog"/>
+            <supportedOn ref="windows:SUPPORTED_WindowsVista"/>
+            <enabledValue>
+                <decimal value="1" />
+            </enabledValue>
+            <disabledValue>
+                <decimal value="0" />
+            </disabledValue>
         </policy>
     </policies>
 </policyDefinitions>

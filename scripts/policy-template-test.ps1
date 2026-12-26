@@ -3,12 +3,20 @@
 # template must therefore be the ones that the installed service created in the registry.
 $ErrorActionPreference = 'Stop'
 $templates = Join-Path $PSScriptRoot '../ADMX'
-[xml]$policies = Get-Content -Raw (Join-Path $templates 'FIM.ADMX')
-[xml]$texts = Get-Content -Raw (Join-Path $templates 'en-US/FIM.ADML')
+[xml]$policies = Get-Content -Raw (Join-Path $templates 'WinFIMLog.admx')
+[xml]$texts = Get-Content -Raw (Join-Path $templates 'en-US/WinFIMLog.adml')
 $service = Get-ItemProperty 'HKLM:\SOFTWARE\WinFIMLog'
 
+# The policy editor rejects a template that refers to a text or an input form that does not exist.
+$resources = $texts.policyDefinitionResources.resources
+$defined = @($resources.stringTable.string.id | ForEach-Object { "string.$_" }) +
+    @($resources.presentationTable.presentation.id | ForEach-Object { "presentation.$_" })
+$missing = [regex]::Matches($policies.OuterXml, '\$\(([^)]+)\)') | ForEach-Object { $_.Groups[1].Value } |
+    Where-Object { $_ -cnotin $defined }
+if ($missing) { throw "The template refers to undefined texts or forms: $($missing -join ', ')" }
+
 $defaults = @{}
-foreach ($presentation in $texts.policyDefinitionResources.resources.presentationTable.presentation) {
+foreach ($presentation in $resources.presentationTable.presentation) {
     foreach ($box in $presentation.decimalTextBox) { if ($box) { $defaults[$box.refId] = [int]$box.defaultValue } }
     foreach ($box in $presentation.checkBox) { if ($box) { $defaults[$box.refId] = [int]($box.defaultChecked -eq 'true') } }
 }

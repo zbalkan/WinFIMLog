@@ -32,6 +32,22 @@ $wrong = foreach ($elements in $policies.policyDefinitions.policies.policy.eleme
         if ($actual -ne $expected) { $element.valueName }
     }
 }
+# A text box for a list cannot have a default, so the help text contains the default list for copying,
+# below a line with the label of the box.
+$wrong = @($wrong) + @(foreach ($policy in $policies.policyDefinitions.policies.policy) {
+    $id = $policy.explainText -replace '^\$\(string\.|\)$'
+    $help = ($resources.stringTable.string | Where-Object id -eq $id).'#text' -replace '\r'
+    foreach ($element in $policy.elements.multiText) {
+        $values = @($service.($element.valueName) | Where-Object { $_ })
+        if (-not $values) { continue }
+        $label = ($resources.presentationTable.presentation.multiTextBox | Where-Object refId -eq $element.id).'#text'
+        $section = [regex]::Match($help, "(?im)^$([regex]::Escape($label))\n(?<text>(.+\n?)+)").Groups['text'].Value
+        $listed = @($section -split '\n' | Where-Object { $_ -match '^(HKEY_|%|\.)' })
+        $compared++
+        Write-Host "$($element.valueName): template $($listed.Count) items, service $($values.Count) items"
+        Compare-Object $listed $values | ForEach-Object { "$($element.valueName) $($_.InputObject) ($($_.SideIndicator))" }
+    }
+}) | Where-Object { $_ }
 if (-not $compared) { throw 'The template contains no value to compare.' }
 if ($wrong) { throw "The policy template has other defaults than the service: $($wrong -join ', ')" }
 Write-Host 'Policy template test passed.' -ForegroundColor Green

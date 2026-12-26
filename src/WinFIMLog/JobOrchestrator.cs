@@ -150,6 +150,8 @@ namespace WinFIMLog
                 try
                 {
                     var result = _settings.Reload();
+                    // Also without a change, because a missing directory can exist now.
+                    _fsMonitor.Reconfigure();
                     if (result.Changed)
                     {
                         previousHash ??= result.PreviousHash;
@@ -160,7 +162,6 @@ namespace WinFIMLog
                         continue;
                     }
 
-                    _fsMonitor.Reconfigure();
                     await ReconfigureRegistryMonitorAsync(stoppingToken);
                     _health.ConfigurationChanged(previousHash, result.CurrentHash);
                     _snapshots.RequestScopeSnapshot("Effective configuration changed");

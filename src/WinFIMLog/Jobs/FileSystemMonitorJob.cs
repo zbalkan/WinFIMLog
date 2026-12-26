@@ -20,6 +20,8 @@ namespace WinFIMLog.Jobs
         private readonly ILogger _logger;
         private readonly Settings _settings;
         private readonly ISnapshotCoordinator _snapshots;
+        // Monitored directories without watchers, for example because they do not exist yet.
+        private readonly HashSet<string> _unwatched = new(StringComparer.OrdinalIgnoreCase);
         private readonly Lock _watcherLock = new();
         private readonly List<DirectoryWatchers> _watchers;
         private bool _disposedValue;
@@ -36,8 +38,10 @@ namespace WinFIMLog.Jobs
             _snapshots = snapshots;
         }
 
-        /// <summary>Applies watcher additions and removals for the newly resolved scope.</summary>
+        /// <summary>Applies watcher additions and removals for the effective scope.</summary>
         /// <remarks>
+        /// A directory that cannot be watched does not affect the others. It is reported once and
+        /// tried again at each call.
         /// Desired paths form a set and active watchers form a path-keyed dictionary because only
         /// membership is relevant. Keep these case-insensitive hash structures: scanning the
         /// watcher list once per desired path makes reconfiguration quadratic.
@@ -46,6 +50,8 @@ namespace WinFIMLog.Jobs
         {
             var configuration = _settings.Capture();
             var desired = new HashSet<string>(configuration.MonitoredPaths, StringComparer.OrdinalIgnoreCase);
+            var failed = new List<(string Path, string Reason)>();
+            var recovered = new List<string>();
             lock (_watcherLock)
             {
                 if (_stopping)
@@ -76,6 +82,8 @@ namespace WinFIMLog.Jobs
                     watchersByPath.Remove(watcherPath);
                     _logger.LogInformation("Removed file system watcher for directory {Directory}", watcherPath);
                 }
+
+                _unwatched.IntersectWith(desired);
                 foreach (var path in desired)
                 {
                     if (watchersByPath.ContainsKey(path))
@@ -83,17 +91,42 @@ namespace WinFIMLog.Jobs
                         continue;
                     }
 
-                    var watcher = CreateWatchers(path, configuration);
-                    _watchers.Add(watcher);
-                    watchersByPath.Add(path, watcher);
+                    try
+                    {
+                        _watchers.Add(CreateWatchers(path, configuration));
+                    }
+                    catch (Exception exception)
+                    {
+                        if (_unwatched.Add(path))
+                        {
+                            failed.Add((path, exception.GetType().Name));
+                        }
+
+                        continue;
+                    }
+
                     _logger.LogInformation("Added file system watcher for directory {Directory}", path);
+                    if (_unwatched.Remove(path))
+                    {
+                        recovered.Add(path);
+                    }
                 }
+            }
+
+            foreach (var (path, reason) in failed)
+            {
+                _health.CoverageGap("FileSystemWatcher", path, $"StartFailed:{reason}", 0);
+            }
+
+            foreach (var path in recovered)
+            {
+                ReportRecovery(path, "Watcher started");
             }
         }
 
         public async Task RunAsync(CancellationToken cancellationToken)
         {
-            InvokeWatchers();
+            Reconfigure();
             try
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
@@ -185,25 +218,6 @@ namespace WinFIMLog.Jobs
             watcher.Dispose();
         }
 
-        private void InvokeWatchers()
-        {
-            var configuration = _settings.Capture();
-            lock (_watcherLock)
-            {
-                if (_stopping)
-                {
-                    return;
-                }
-
-                foreach (var path in configuration.MonitoredPaths)
-                {
-                    var watcher = CreateWatchers(path, configuration);
-                    _watchers.Add(watcher);
-                    _logger.LogInformation("Initiated file system watcher for directory {directory}", path);
-                }
-            }
-        }
-
         private void OnChanged(object sender, FileSystemEventArgs e) => ProcessEvent(e.FullPath, ChangeCategory.Changed);
 
         private void OnMetadataChanged(object sender, FileSystemEventArgs e) =>
@@ -241,7 +255,15 @@ namespace WinFIMLog.Jobs
                         return;
                     }
 
-                    _watchers.Add(CreateWatchers(scope, configuration));
+                    try
+                    {
+                        _watchers.Add(CreateWatchers(scope, configuration));
+                    }
+                    catch
+                    {
+                        _unwatched.Add(scope);
+                        throw;
+                    }
                 }
             }
             catch (Exception exception)
@@ -257,7 +279,12 @@ namespace WinFIMLog.Jobs
             _health.CoverageGap("FileSystemWatcher", scope, e.GetException().GetType().Name);
             if (restartFailure is not null)
             { _health.CoverageGap("FileSystemWatcher", scope, $"RestartFailed:{restartFailure.GetType().Name}"); return; }
-            _snapshots.RequestFileSystemSnapshot("Watcher source failure", scope);
+            ReportRecovery(scope, "Watcher source failure");
+        }
+
+        private void ReportRecovery(string scope, string reason)
+        {
+            _snapshots.RequestFileSystemSnapshot(reason, scope);
             _health.SourceRecovered("FileSystemWatcher", scope, "WatcherRecreated;ReconciliationStarted");
         }
 

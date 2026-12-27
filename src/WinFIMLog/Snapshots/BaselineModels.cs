@@ -1,4 +1,5 @@
 using System;
+using LiteDB;
 using NUlid;
 
 namespace WinFIMLog.Snapshots
@@ -53,6 +54,8 @@ namespace WinFIMLog.Snapshots
         public long? ChangeTimeTicks { get; set; }
 
         /// <summary>The compared evidence. The size counts only for a file that is too large to hash.</summary>
+        /// <remarks>It is built from the other values. Storing it would nearly double the size of a member.</remarks>
+        [BsonIgnore]
         public string Fingerprint => string.Join("|", NodeType, ContentHash, HashState,
             AclState, AclEvidence, string.Join("\u001f", StreamNames), LinkCount,
             IsSystem, IsSparse, IsTemporary, IsOffline, IsHidden, IsReadOnly,

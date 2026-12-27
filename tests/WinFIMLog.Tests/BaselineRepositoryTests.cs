@@ -31,6 +31,20 @@ public sealed class BaselineRepositoryTests
         Assert.IsNull(repository.LatestComplete(BaselineSource.Registry, "old-scope", "hive", algorithm: BaselineAlgorithm.RegistryV2));
     }
 
+    [TestMethod]
+    public void A_stored_member_has_each_evidence_once()
+    {
+        var baseline = repository.Begin(BaselineSource.FileSystem, "scope", "volume");
+        var member = Member("A", "one");
+        member.AclEvidence = "the only permissions";
+        repository.ReconcileAndComplete(baseline, [member]);
+
+        var stored = BsonMapper.Global.ToDocument(repository.Members(baseline.Id).Single());
+
+        Assert.HasCount(1, stored.Values.Where(value => value.IsString && value.AsString.Contains("the only permissions")).ToList());
+        Assert.AreEqual(member.Fingerprint, repository.Members(baseline.Id).Single().Fingerprint);
+    }
+
     [TestCleanup]
     public void Cleanup()
     {

@@ -50,6 +50,21 @@ public sealed class RegistryKcbCacheTests
     }
 
     [TestMethod]
+    public void AFullCacheKeepsTheNewestAndTheUsedMappings()
+    {
+        var cache = new RegistryKcbCache(100);
+        cache.Update(1, "root");
+        for (ulong handle = 2; handle <= 1000; handle++)
+        {
+            cache.Update(handle, $"key-{handle}");
+            Assert.IsTrue(cache.TryGet(1, out _), $"The key in use was lost after {handle} keys.");
+        }
+
+        // Without its path, a change of a key cannot be matched to the monitored keys and is lost.
+        Assert.AreEqual(40, Enumerable.Range(961, 40).Count(handle => cache.TryGet((ulong)handle, out _)));
+    }
+
+    [TestMethod]
     public void SeedingKeepsEveryOpenKeyEvenAboveTheInitialCapacity()
     {
         var cache = new RegistryKcbCache(2);

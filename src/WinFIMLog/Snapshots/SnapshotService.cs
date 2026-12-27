@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NUlid;
+using WinFIMLog.Configuration;
 using WinFIMLog.Data;
 using WinFIMLog.Health;
 using WinFIMLog.Integrity;
@@ -43,6 +45,7 @@ namespace WinFIMLog.Snapshots
             this.tpmIntegrity = tpmIntegrity;
         }
 
+        internal Func<string, SnapshotSourceState> StateOf { get; init; } = SnapshotSources.StateOf;
         internal int PendingFileSystemRequests => fileSystemRequests.Reader.Count;
         internal int PendingRegistryRequests => registryRequests.Reader.Count;
 
@@ -69,7 +72,8 @@ namespace WinFIMLog.Snapshots
             var configuration = settings.Capture();
             var tpmEnabled = IsTpmIntegrityAvailable(configuration, FallbackAlgorithmFor(BaselineSource.FileSystem));
             var baseline = repository.Begin(BaselineSource.FileSystem, configuration.ScopeHash,
-                SourceIdentityProvider.FileSystem(configuration.MonitoredPaths),
+                // Only the files that are compared. Other settings must not restart the comparison.
+                ScopeIdentity.Compute(configuration.MonitoredPaths, configuration.ExcludedPaths, configuration.ExcludedExtensions, [], []),
                 BaselineMetadata.FileSystemSchemaVersion,
                 algorithm: tpmEnabled ? BaselineAlgorithm.TpmRsaPssSha256 : FallbackAlgorithmFor(BaselineSource.FileSystem));
             try
@@ -100,14 +104,15 @@ namespace WinFIMLog.Snapshots
                 baseline.ObservationPasses = CursorlessSnapshotConvergence.Passes;
                 BaselineMember? CaptureKnown(BaselineMember known, IReadOnlySet<string> _) =>
                     source.CaptureKnown(known.Path, configuration.MonitoredPaths, cancellationToken);
-                var members = AddUnlisted(baseline, observation.Members, CaptureKnown);
+                string[] sources = [.. configuration.MonitoredPaths.Select(SnapshotSources.Of).Distinct(StringComparer.OrdinalIgnoreCase)];
+                var (members, firstSeen) = AddUnlisted(baseline, observation.Members, sources, CaptureKnown);
                 if (tpmEnabled && !tpmIntegrity.TrySeal(baseline, members, out var tpmReason))
                 {
                     // The baseline is now compared with another one, which can have other items.
                     ApplyTpmFallback(baseline, configuration.ScopeHash, tpmReason);
-                    members = AddUnlisted(baseline, members, CaptureKnown);
+                    (members, firstSeen) = AddUnlisted(baseline, members, sources, CaptureKnown);
                 }
-                _ = repository.ReconcileAndCompleteAfterConvergence(baseline, members);
+                _ = repository.ReconcileAndComplete(baseline, members, firstSeen);
                 logger.LogInformation("Completed filesystem baseline {BaselineId} with {ItemCount} members for ScopeHash {ScopeHash}",
                     baseline.Id, baseline.ItemCount, baseline.ScopeHash);
                 if (observation.StillChanging.Count > 0)
@@ -138,7 +143,7 @@ namespace WinFIMLog.Snapshots
                 return false;
             }
             var baseline = repository.Begin(BaselineSource.Registry, configuration.ScopeHash,
-                SourceIdentityProvider.RegistryResolved(resolvedRoots),
+                ScopeIdentity.Compute([], [], [], configuration.MonitoredKeys, configuration.ExcludedKeys),
                 algorithm: tpmEnabled ? BaselineAlgorithm.TpmRsaPssSha256 : FallbackAlgorithmFor(BaselineSource.Registry));
             baseline.ConsistencyMethod = "ResolvedLoadedHiveManifest";
             baseline.ObservationPasses = 1;
@@ -147,14 +152,15 @@ namespace WinFIMLog.Snapshots
                 var source = new RegistrySnapshotSource(configuration.IsMonitoredKey);
                 BaselineMember? CaptureKnown(BaselineMember known, IReadOnlySet<string> earlier) => source.CaptureKnown(known,
                     path => earlier.Contains(RegistrySnapshotSource.Identity(path, SnapshotNodeType.RegistryKey)));
-                var members = AddUnlisted(baseline,
-                    await Task.Run(() => source.CaptureResolved(resolvedRoots), cancellationToken), CaptureKnown);
+                string[] sources = [.. resolvedRoots.Select(SnapshotSources.Of).Distinct(StringComparer.OrdinalIgnoreCase)];
+                var (members, firstSeen) = AddUnlisted(baseline,
+                    await Task.Run(() => source.CaptureResolved(resolvedRoots), cancellationToken), sources, CaptureKnown);
                 if (tpmEnabled && !tpmIntegrity.TrySeal(baseline, members, out var tpmReason))
                 {
                     ApplyTpmFallback(baseline, configuration.ScopeHash, tpmReason);
-                    members = AddUnlisted(baseline, members, CaptureKnown);
+                    (members, firstSeen) = AddUnlisted(baseline, members, sources, CaptureKnown);
                 }
-                _ = repository.ReconcileAndComplete(baseline, members);
+                _ = repository.ReconcileAndComplete(baseline, members, firstSeen);
                 logger.LogInformation("Completed registry baseline {BaselineId} with {ItemCount} members for ScopeHash {ScopeHash}",
                     baseline.Id, baseline.ItemCount, baseline.ScopeHash);
                 repository.CompactAfterCompletion(baseline, retention.BaselineGenerations);
@@ -171,23 +177,80 @@ namespace WinFIMLog.Snapshots
             RunSourceLoop(BaselineSource.Registry, registryRequests.Reader, stoppingToken));
 
         /// <summary>Adds the items of the previous baseline that the scan did not list but that are not gone.</summary>
-        /// <remarks>A folder or key that cannot be read must not make its content look deleted.</remarks>
+        /// <remarks>
+        /// A folder or key that cannot be read must not make its content look deleted. Items on a drive or
+        /// in a user's registry that is absent now keep their last state, so they are compared when it returns.
+        /// </remarks>
+        /// <param name="sources">The drives or registry hives that this snapshot covers.</param>
         /// <param name="captureKnown">Captures an item, given all identities of the previous baseline.</param>
-        private IReadOnlyList<BaselineMember> AddUnlisted(BaselineMetadata baseline, IReadOnlyList<BaselineMember> listed,
-            Func<BaselineMember, IReadOnlySet<string>, BaselineMember?> captureKnown)
+        /// <returns>All members, and the sources that no earlier baseline contained.</returns>
+        private (IReadOnlyList<BaselineMember> Members, IReadOnlySet<string> FirstSeen) AddUnlisted(BaselineMetadata baseline,
+            IReadOnlyList<BaselineMember> listed, string[] sources, Func<BaselineMember, IReadOnlySet<string>, BaselineMember?> captureKnown)
         {
-            var previous = repository.LatestComplete(baseline.Source, baseline.ScopeHash, baseline.SourceIdentity,
+            var states = new Dictionary<string, SnapshotSourceState>(StringComparer.OrdinalIgnoreCase);
+            SnapshotSourceState State(string source) => states.TryGetValue(source, out var state) ? state : states[source] = StateOf(source);
+            baseline.Sources = [.. sources.Where(x => State(x) == SnapshotSourceState.Available)];
+
+            var previous = repository.LatestComplete(baseline.Source, baseline.SourceIdentity,
                 baseline.SchemaVersion, baseline.Algorithm);
-            if (previous is null)
+            var earlier = previous is null ? [] : repository.Members(previous.Id);
+            var earlierIdentities = earlier.Select(x => x.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var listedIdentities = listed.Where(x => State(SnapshotSources.Of(x.Path)) != SnapshotSourceState.Unavailable)
+                .Select(x => x.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var added = new List<BaselineMember>();
+            var kept = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in earlier.Where(x => !listedIdentities.Contains(x.Identity)))
             {
-                return listed;
+                var source = SnapshotSources.Of(item.Path);
+                var current = State(source) == SnapshotSourceState.Unavailable ? null : captureKnown(item, earlierIdentities);
+                if (current is null && State(source) == SnapshotSourceState.Available)
+                {
+                    // The source can have disappeared since it was checked.
+                    states[source] = StateOf(source);
+                }
+
+                if (current is null && State(source) == SnapshotSourceState.Unavailable)
+                {
+                    current = item;
+                    current.Id = Ulid.NewUlid().ToString();
+                    kept[source] = kept.GetValueOrDefault(source) + 1;
+                }
+
+                if (current is not null)
+                {
+                    added.Add(current);
+                }
             }
 
-            var earlier = repository.Members(previous.Id);
-            var earlierIdentities = earlier.Select(x => x.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var listedIdentities = listed.Select(x => x.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            return [.. listed, .. earlier.Where(x => !listedIdentities.Contains(x.Identity))
-                .Select(x => captureKnown(x, earlierIdentities)).OfType<BaselineMember>()];
+            ReportKept(baseline, kept);
+            var known = previous?.Sources ?? sources;
+            baseline.Sources = [.. baseline.Sources.Union(known.Where(x => State(x) == SnapshotSourceState.Unavailable && previous is not null),
+                StringComparer.OrdinalIgnoreCase)];
+            var firstSeen = baseline.Sources.Except(known, StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (firstSeen.Count > 0)
+            {
+                logger.LogInformation("{Source} baseline {BaselineId} records {Sources} for the first time. The items there are not reported as created",
+                    baseline.Source, baseline.Id, string.Join("; ", firstSeen));
+            }
+
+            return ([.. listed.Where(x => listedIdentities.Contains(x.Identity)), .. added], firstSeen);
+        }
+
+        private void ReportKept(BaselineMetadata baseline, Dictionary<string, int> kept)
+        {
+            foreach (var (source, count) in kept)
+            {
+                // Users sign out all the time, but a monitored drive should not disappear.
+                if (baseline.Source == BaselineSource.FileSystem)
+                {
+                    health.CoverageGap("FileSystemSnapshot", source, "DriveUnavailable;LastStateKept", 0);
+                }
+                else
+                {
+                    logger.LogInformation("Registry baseline {BaselineId} keeps the last state of {ItemCount} items of {Hive}, which is not loaded",
+                        baseline.Id, count, source);
+                }
+            }
         }
 
         internal static BaselineAlgorithm FallbackAlgorithmFor(BaselineSource source) => source switch

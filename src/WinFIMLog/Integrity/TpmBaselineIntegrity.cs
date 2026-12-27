@@ -168,11 +168,17 @@ namespace WinFIMLog.Integrity
         {
             using var canonical = new MemoryStream();
             using var writer = new BinaryWriter(canonical, System.Text.Encoding.UTF8, leaveOpen: true);
-            writer.Write("WinFIMLog-TpmBaseline-v2");
+            writer.Write("WinFIMLog-TpmBaseline-v3");
             writer.Write(baseline.Id);
             writer.Write((int)baseline.Source);
             writer.Write(baseline.ScopeHash);
             writer.Write(baseline.SourceIdentity);
+            writer.Write(baseline.Sources.Length);
+            foreach (var source in baseline.Sources)
+            {
+                writer.Write(source);
+            }
+
             writer.Write(baseline.SchemaVersion);
             writer.Write((int)baseline.Algorithm);
             writer.Write(baseline.ConsistencyMethod);

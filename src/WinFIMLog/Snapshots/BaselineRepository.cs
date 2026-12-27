@@ -34,7 +34,7 @@ namespace WinFIMLog.Snapshots
             };
             if (!context.ExecuteTransaction(() =>
             {
-                SupersedeInapplicable(source, scopeHash, sourceIdentity, schemaVersion, algorithm);
+                SupersedeInapplicable(source, sourceIdentity, schemaVersion, algorithm);
                 baseline.Sequence = context.Baselines.FindAll().Select(x => x.Sequence).DefaultIfEmpty().Max() + 1;
                 context.Baselines.Insert(baseline);
             }))
@@ -48,11 +48,12 @@ namespace WinFIMLog.Snapshots
         /// <summary>Retains two complete generations and removes abandoned staging data.</summary>
         public void CompactAfterCompletion(BaselineMetadata completed, int generationsToKeep = 2)
         {
-            // Retention is per comparable lineage. TPM and source-native baselines must not evict
-            // one another because the native lineage is required when TPM signing later fails.
+            // Only baselines of the same scope can be compared again. TPM and source-native baselines must
+            // not evict one another because the native lineage is required when TPM signing later fails.
             var keep = context.Baselines.Find(x => x.Source == completed.Source &&
+                    x.SourceIdentity == completed.SourceIdentity && x.SchemaVersion == completed.SchemaVersion &&
                     x.Status == BaselineStatus.Complete).ToList()
-                .GroupBy(x => (x.ScopeHash, x.SourceIdentity, x.SchemaVersion, x.Algorithm))
+                .GroupBy(x => x.Algorithm)
                 .SelectMany(group => group.OrderByDescending(x => x.Sequence)
                     .Take(Math.Max(1, generationsToKeep)))
                 .Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
@@ -87,11 +88,10 @@ namespace WinFIMLog.Snapshots
 
         public BaselineMetadata? Find(string baselineId) => context.Baselines.FindById(baselineId);
 
-        public BaselineMetadata? LatestComplete(BaselineSource source, string scopeHash, string sourceIdentity,
+        public BaselineMetadata? LatestComplete(BaselineSource source, string sourceIdentity,
                             int schemaVersion = 1, BaselineAlgorithm algorithm = BaselineAlgorithm.Sha256) =>
             context.Baselines.Query()
-                .Where(x => x.Source == source && x.ScopeHash == scopeHash &&
-                    x.SourceIdentity == sourceIdentity && x.SchemaVersion == schemaVersion &&
+                .Where(x => x.Source == source && x.SourceIdentity == sourceIdentity && x.SchemaVersion == schemaVersion &&
                     x.Algorithm == algorithm && x.Status == BaselineStatus.Complete &&
                     x.Applicability == BaselineApplicability.Current)
                 .ToList().OrderByDescending(x => x.Sequence).FirstOrDefault();
@@ -104,7 +104,7 @@ namespace WinFIMLog.Snapshots
         public void RestoreFallbackApplicability(BaselineMetadata fallback)
         {
             var previous = context.Baselines.Query()
-                .Where(x => x.Id != fallback.Id && x.Source == fallback.Source && x.ScopeHash == fallback.ScopeHash &&
+                .Where(x => x.Id != fallback.Id && x.Source == fallback.Source &&
                     x.SourceIdentity == fallback.SourceIdentity && x.SchemaVersion == fallback.SchemaVersion &&
                     x.Algorithm == fallback.Algorithm && x.Status == BaselineStatus.Complete)
                 .ToList().OrderByDescending(x => x.Sequence).FirstOrDefault();
@@ -136,8 +136,9 @@ namespace WinFIMLog.Snapshots
         public IReadOnlyList<ReconciliationResult> PendingResults(int limit = 500) =>
             context.ReconciliationResults.Query().Where(x => x.DeliveredAt == null).Limit(limit).ToList();
 
+        /// <param name="firstSeen">Drives or registry hives whose items are new to the comparison and not findings.</param>
         public IReadOnlyList<ReconciliationResult> ReconcileAndComplete(BaselineMetadata baseline, IEnumerable<BaselineMember> members,
-            string? endCursor = null)
+            IReadOnlySet<string>? firstSeen = null)
         {
             if (baseline.Status != BaselineStatus.Building)
             {
@@ -150,9 +151,9 @@ namespace WinFIMLog.Snapshots
                 throw new InvalidOperationException("A baseline cannot contain duplicate identities.");
             }
 
-            var previous = LatestComplete(baseline.Source, baseline.ScopeHash, baseline.SourceIdentity,
+            var previous = LatestComplete(baseline.Source, baseline.SourceIdentity,
                 baseline.SchemaVersion, baseline.Algorithm);
-            var results = Diff(baseline.Id, previous, materialised);
+            var results = Diff(baseline.Id, previous, materialised, firstSeen);
             baseline.Status = BaselineStatus.Reconciling;
             if (!context.ExecuteTransaction(() => context.Baselines.Update(baseline)))
             {
@@ -184,7 +185,6 @@ namespace WinFIMLog.Snapshots
                 }
 
                 baseline.ItemCount = materialised.Count;
-                baseline.EndCursor = endCursor;
                 baseline.CompletedAt = DateTimeOffset.UtcNow;
                 baseline.Status = BaselineStatus.Complete;
                 context.Baselines.Update(baseline);
@@ -194,19 +194,6 @@ namespace WinFIMLog.Snapshots
             }
 
             return results;
-        }
-
-        /// <summary>Completes a cursorless scan after the coordinator establishes convergence.</summary>
-        public IReadOnlyList<ReconciliationResult> ReconcileAndCompleteAfterConvergence(BaselineMetadata baseline,
-            IEnumerable<BaselineMember> convergedMembers)
-        {
-            if (baseline.Status != BaselineStatus.Building && baseline.Status != BaselineStatus.Reconciling)
-            {
-                throw new InvalidOperationException("The baseline is not being built.");
-            }
-
-            baseline.Status = BaselineStatus.Building;
-            return ReconcileAndComplete(baseline, convergedMembers);
         }
 
         public void RecordDeliveryAttempt(ReconciliationResult result, bool delivered)
@@ -235,7 +222,8 @@ namespace WinFIMLog.Snapshots
                 DetectedAt = when
             };
 
-        private List<ReconciliationResult> Diff(string baselineId, BaselineMetadata? previous, List<BaselineMember> current)
+        private List<ReconciliationResult> Diff(string baselineId, BaselineMetadata? previous, List<BaselineMember> current,
+            IReadOnlySet<string>? firstSeen)
         {
             if (previous is null)
             {
@@ -256,6 +244,11 @@ namespace WinFIMLog.Snapshots
             {
                 if (!before.TryGetValue(pair.Key, out var old))
                 {
+                    if (firstSeen?.Contains(SnapshotSources.Of(pair.Value.Path)) == true)
+                    {
+                        continue;
+                    }
+
                     output.Add(Result(baselineId, pair.Key, ReconciliationChange.Created, null, pair.Value.Path, previous.Id, now));
                 }
                 else if (!string.Equals(old.Fingerprint, pair.Value.Fingerprint, StringComparison.Ordinal))
@@ -271,13 +264,12 @@ namespace WinFIMLog.Snapshots
             return output;
         }
 
-        private void SupersedeInapplicable(BaselineSource source, string scopeHash, string identity,
+        private void SupersedeInapplicable(BaselineSource source, string identity,
             int schema, BaselineAlgorithm algorithm)
         {
             foreach (var item in context.Baselines.Find(x => x.Source == source && x.Status == BaselineStatus.Complete).ToList())
             {
-                if (item.ScopeHash == scopeHash && item.SourceIdentity == identity &&
-                    item.SchemaVersion == schema && item.Algorithm == algorithm)
+                if (item.SourceIdentity == identity && item.SchemaVersion == schema && item.Algorithm == algorithm)
                 {
                     continue;
                 }

@@ -160,22 +160,24 @@ public sealed class UnlistedItemsTests
         [.. repository.PendingResults().Where(x => x.Change == ReconciliationChange.Deleted)
             .Select(x => x.OldPath!).Order(StringComparer.Ordinal)];
 
-    private static string DatabasePath() => Path.Combine(Path.GetTempPath(), $"winfimlog-db-{Guid.NewGuid():N}.db");
+    internal static string DatabasePath() => Path.Combine(Path.GetTempPath(), $"winfimlog-db-{Guid.NewGuid():N}.db");
 
-    private static LiteDbContext Context(string databasePath) =>
+    internal static LiteDbContext Context(string databasePath) =>
         new(Options.Create(new LiteDbOptions { DatabasePath = databasePath }));
 
-    private static void DeleteDatabase(string databasePath)
+    internal static void DeleteDatabase(string databasePath)
     {
         File.Delete(databasePath);
         File.Delete(databasePath + "-log");
     }
 
-    private static SnapshotService Service(BaselineRepository repository, EffectiveSettings configuration)
+    internal static SnapshotService Service(BaselineRepository repository, EffectiveSettings configuration,
+        Func<string, SnapshotSourceState>? stateOf = null, IHealthReporter? health = null)
     {
         var settings = new Settings(configuration);
-        return new SnapshotService(repository, settings, NullLogger<SnapshotService>.Instance, new NoHealth(),
-            new SnapshotHealthState(), Options.Create(new RetentionOptions()), new NoTpm());
+        return new SnapshotService(repository, settings, NullLogger<SnapshotService>.Instance, health ?? new NoHealth(),
+            new SnapshotHealthState(), Options.Create(new RetentionOptions()), new NoTpm())
+        { StateOf = stateOf ?? SnapshotSources.StateOf };
     }
 
     private sealed class NoTpm : ITpmBaselineIntegrity

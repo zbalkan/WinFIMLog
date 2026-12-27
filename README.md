@@ -279,7 +279,9 @@ Findings, coverage gaps and health events wait in the database until they are wr
 - A new item in a registry key that cannot be read is not found until access is possible again. New files in a folder that cannot be listed are found only on NTFS volumes, and sometimes one snapshot later.
 - A snapshot reports a renamed file as deleted and created, because items are identified by their path.
 - Only the names of alternate data streams are recorded, not their content.
-- `HKEY_CURRENT_USER` covers the users whose registry is loaded, normally those who are signed in.
+- `HKEY_CURRENT_USER` covers the users whose registry is loaded, normally those who are signed in. A change made while a user was away is found by the first snapshot after the next sign-in.
+- The items of a user or drive that a snapshot sees for the first time are recorded but not reported as created.
+- A change of the monitored or excluded paths starts the comparison of files again, and a change of the keys starts that of the registry again. This includes a new `Downloads` folder of a new user. What changed since the previous snapshot is then found only by live notifications.
 - A key behind a registry link must be configured by its real path. Only the links that belong to Windows are translated.
 - The process and user of a change are best effort. They can be missing, especially after the process has ended, and are not proof of who made it, because impersonation is not visible.
 - A change that is made and undone between two snapshots is missed if its notification is lost. The [change journal](#change-journal) finds files that are gone, but not a file that was changed and restored. Known losses are reported as event 7791.

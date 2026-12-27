@@ -20,15 +20,15 @@ public sealed class BaselineRepositoryTests
     [TestMethod]
     public void Applicability_change_supersedes_but_preserves_old_complete_baseline()
     {
-        var old = repository.Begin(BaselineSource.Registry, "old-scope", "hive", algorithm: BaselineAlgorithm.RegistryV2);
+        var old = repository.Begin(BaselineSource.Registry, "scope", "old-keys", algorithm: BaselineAlgorithm.RegistryV2);
         repository.ReconcileAndComplete(old, [Member("A", "one")]);
 
-        _ = repository.Begin(BaselineSource.Registry, "new-scope", "hive", algorithm: BaselineAlgorithm.RegistryV2);
+        _ = repository.Begin(BaselineSource.Registry, "scope", "new-keys", algorithm: BaselineAlgorithm.RegistryV2);
 
         var historical = context.Baselines.FindById(new BsonValue(old.Id));
         Assert.AreEqual(BaselineStatus.Complete, historical.Status);
         Assert.AreEqual(BaselineApplicability.Superseded, historical.Applicability);
-        Assert.IsNull(repository.LatestComplete(BaselineSource.Registry, "old-scope", "hive", algorithm: BaselineAlgorithm.RegistryV2));
+        Assert.IsNull(repository.LatestComplete(BaselineSource.Registry, "old-keys", algorithm: BaselineAlgorithm.RegistryV2));
     }
 
     [TestMethod]
@@ -122,7 +122,7 @@ public sealed class BaselineRepositoryTests
 
         repository.CompactAfterCompletion(newest, 1);
 
-        Assert.AreEqual(newest.Id, repository.LatestComplete(BaselineSource.FileSystem, "scope", "volume")!.Id);
+        Assert.AreEqual(newest.Id, repository.LatestComplete(BaselineSource.FileSystem, "volume")!.Id);
         var next = repository.Begin(BaselineSource.FileSystem, "scope", "volume");
         Assert.IsEmpty(repository.ReconcileAndComplete(next, [Member("A", "two")]));
     }
@@ -262,25 +262,7 @@ public sealed class BaselineRepositoryTests
         repository.MarkInvalid(interrupted, "cancelled");
 
         Assert.AreEqual(BaselineStatus.Invalid, interrupted.Status);
-        Assert.IsNull(repository.LatestComplete(BaselineSource.FileSystem, "scope", "volume"));
-    }
-
-    [TestMethod]
-    public void Resolved_hive_manifest_change_starts_lineage_without_mass_deletion()
-    {
-        var first = repository.Begin(BaselineSource.Registry, "scope", "HKEY_USERS\\S-1-1",
-            algorithm: BaselineAlgorithm.RegistryV2);
-        repository.ReconcileAndComplete(first, [Member("HKEY_USERS\\S-1-1\\RUN", "one")]);
-
-        var second = repository.Begin(BaselineSource.Registry, "scope", "HKEY_USERS\\S-1-2",
-            algorithm: BaselineAlgorithm.RegistryV2);
-        var results = repository.ReconcileAndComplete(second,
-            [Member("HKEY_USERS\\S-1-2\\RUN", "two")]);
-
-        Assert.IsEmpty(results);
-        Assert.AreEqual(BaselineApplicability.Superseded,
-            context.Baselines.FindById(new BsonValue(first.Id)).Applicability);
-        Assert.AreEqual(BaselineApplicability.Current, second.Applicability);
+        Assert.IsNull(repository.LatestComplete(BaselineSource.FileSystem, "volume"));
     }
 
     private void AssertFallbackRestoresComparableLineage(BaselineSource source, BaselineAlgorithm fallbackAlgorithm)
@@ -290,7 +272,7 @@ public sealed class BaselineRepositoryTests
 
         var tpmCandidate = repository.Begin(source, "scope", "identity",
             algorithm: BaselineAlgorithm.TpmRsaPssSha256);
-        Assert.IsNull(repository.LatestComplete(source, "scope", "identity", algorithm: fallbackAlgorithm));
+        Assert.IsNull(repository.LatestComplete(source, "identity", algorithm: fallbackAlgorithm));
 
         tpmCandidate.Algorithm = fallbackAlgorithm;
         repository.RestoreFallbackApplicability(tpmCandidate);

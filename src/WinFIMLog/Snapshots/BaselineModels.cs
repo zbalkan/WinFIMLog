@@ -89,7 +89,6 @@ namespace WinFIMLog.Snapshots
         public BaselineApplicability Applicability { get; set; } = BaselineApplicability.Current;
         public DateTimeOffset? CompletedAt { get; set; }
         public string ConsistencyMethod { get; set; } = string.Empty;
-        public string? EndCursor { get; set; }
         public string Id { get; set; } = Ulid.NewUlid().ToString();
         public string? InvalidReason { get; set; }
         public BaselineAlgorithm? IntegrityAlgorithm { get; set; }
@@ -107,7 +106,12 @@ namespace WinFIMLog.Snapshots
         public int SchemaVersion { get; set; } = 1;
         public string ScopeHash { get; set; } = string.Empty;
         public BaselineSource Source { get; set; }
+        /// <summary>Identifies what is compared. Baselines with another value cannot be compared with this one.</summary>
         public string SourceIdentity { get; set; } = string.Empty;
+
+        /// <summary>The drives or registry hives with items in this baseline, also those that were absent.</summary>
+        public string[] Sources { get; set; } = [];
+
         /// <summary>Order of the baselines. Their times can be out of order after a clock change.</summary>
         public long Sequence { get; set; }
         public string? StartCursor { get; set; }

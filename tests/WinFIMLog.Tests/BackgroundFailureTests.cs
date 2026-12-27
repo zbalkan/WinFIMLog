@@ -66,6 +66,17 @@ public sealed class BackgroundFailureTests
         Assert.AreEqual(failure is null ? 0 : 1, failures);
     }
 
+    [TestMethod]
+    public void A_service_that_cannot_be_created_fails_in_the_host_which_reports_it()
+    {
+        using var host = new HostBuilder().ConfigureServices(services => services.AddHostedService<Job>(
+            _ => throw new InvalidOperationException("invalid settings"))).Build();
+
+        FailureRecovery.Watch(host.Services, () => { });
+
+        Assert.Throws<InvalidOperationException>(() => host.Start());
+    }
+
     private static ILiteDbContext BrokenDatabase() => DispatchProxy.Create<ILiteDbContext, Broken>();
 
     private async Task KeepsRunning(BackgroundService service)

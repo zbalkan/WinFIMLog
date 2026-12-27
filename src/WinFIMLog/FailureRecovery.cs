@@ -23,18 +23,17 @@ namespace WinFIMLog
             }
         });
 
-        internal static void Watch(IServiceProvider services, Action onFailure)
-        {
-            // Resolved now, because the services can already be disposed when the host stops.
-            var jobs = services.GetServices<IHostedService>().OfType<BackgroundService>().ToArray();
+        internal static void Watch(IServiceProvider services, Action onFailure) =>
             services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() =>
             {
+                // Not earlier, because the host must create the services itself to report invalid settings.
+                var jobs = services.GetServices<IHostedService>().OfType<BackgroundService>();
+
                 // The host cancels the services only after this. One that is already cancelled has failed.
                 if (jobs.Any(job => job.ExecuteTask is { IsFaulted: true } or { IsCanceled: true }))
                 {
                     onFailure();
                 }
             });
-        }
     }
 }

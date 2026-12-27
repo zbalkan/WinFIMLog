@@ -119,6 +119,12 @@ Excluded:
 %SystemRoot%\System32\wbem
 %SystemRoot%\System32\WDI\LogFiles
 %SystemRoot%\System32\Microsoft\Protect\Recovery
+%SystemRoot%\System32\dhcp
+%SystemRoot%\System32\wins
+%SystemRoot%\System32\CertLog
+%SystemRoot%\System32\LServer
+%SystemRoot%\System32\spp\store
+%SystemRoot%\System32\SleepStudy
 %SystemRoot%\SysWOW64\winevt
 %SystemRoot%\SysWOW64\sru
 %SystemRoot%\SysWOW64\config
@@ -129,6 +135,10 @@ Excluded:
 %SystemRoot%\SysWOW64\Microsoft\Protect\Recovery
 %ProgramFiles%\Windows Defender Advanced Threat Protection\Classification\Configuration
 %ProgramFiles%\Microsoft OneDrive\StandaloneUpdater\logs
+%ProgramData%\Microsoft\Windows Defender\Scans
+%ProgramData%\Microsoft\Windows Defender\Support
+%ProgramData%\Microsoft\Windows Defender\Definition Updates
+%ProgramData%\Microsoft\Search\Data
 ```
 
 </details>

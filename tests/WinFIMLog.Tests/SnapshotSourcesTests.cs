@@ -171,21 +171,20 @@ public sealed class SnapshotSourcesTests
         const string profile = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\" + sid;
         var name = $"WinFIMLogTests-{Guid.NewGuid():N}";
         var hive = Path.Combine(root.FullName, "user.hive");
-        using (var key = Registry.CurrentUser.CreateSubKey(name + @"\" + name))
-        {
-            key.SetValue("Autostart", "user");
-        }
-
-        Run("reg.exe", "save", @"HKCU\" + name, hive);
-        Registry.CurrentUser.DeleteSubKeyTree(name);
-        using (var machine = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\" + name))
-        {
-            machine.SetValue("Autostart", "before");
-        }
-
-        Registry.LocalMachine.CreateSubKey(profile).Dispose();
         try
         {
+            using (var key = Registry.CurrentUser.CreateSubKey(name + @"\" + name))
+            {
+                key.SetValue("Autostart", "user");
+            }
+
+            Run("reg.exe", "save", @"HKCU\" + name, hive);
+            using (var machine = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\" + name))
+            {
+                machine.SetValue("Autostart", "before");
+            }
+
+            Registry.LocalMachine.CreateSubKey(profile).Dispose();
             string[] keys = [@"HKEY_LOCAL_MACHINE\SOFTWARE\" + name, @"HKEY_CURRENT_USER\" + name];
             var service = UnlistedItemsTests.Service(repository, new EffectiveSettings
             {
@@ -226,6 +225,7 @@ public sealed class SnapshotSourcesTests
         }
         finally
         {
+            Registry.CurrentUser.DeleteSubKeyTree(name, false);
             Registry.LocalMachine.DeleteSubKeyTree(@"SOFTWARE\" + name, false);
             Registry.LocalMachine.DeleteSubKeyTree(profile, false);
         }

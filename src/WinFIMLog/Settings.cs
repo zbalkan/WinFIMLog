@@ -13,7 +13,7 @@ namespace WinFIMLog
     /// <summary>Reads the configuration from the registry and publishes it as one immutable generation.</summary>
     public sealed class Settings
     {
-        private static readonly string[] DefaultExcludedPaths =
+        internal static readonly string[] DefaultExcludedPaths =
         [
             @"%SystemRoot%\System32\winevt",
             @"%SystemRoot%\System32\sru",
@@ -23,6 +23,12 @@ namespace WinFIMLog
             @"%SystemRoot%\System32\wbem",
             @"%SystemRoot%\System32\WDI\LogFiles",
             @"%SystemRoot%\System32\Microsoft\Protect\Recovery",
+            @"%SystemRoot%\System32\dhcp",
+            @"%SystemRoot%\System32\wins",
+            @"%SystemRoot%\System32\CertLog",
+            @"%SystemRoot%\System32\LServer",
+            @"%SystemRoot%\System32\spp\store",
+            @"%SystemRoot%\System32\SleepStudy",
             @"%SystemRoot%\SysWOW64\winevt",
             @"%SystemRoot%\SysWOW64\sru",
             @"%SystemRoot%\SysWOW64\config",
@@ -32,7 +38,17 @@ namespace WinFIMLog
             @"%SystemRoot%\SysWOW64\WDI\LogFiles",
             @"%SystemRoot%\SysWOW64\Microsoft\Protect\Recovery",
             @"%ProgramFiles%\Windows Defender Advanced Threat Protection\Classification\Configuration",
-            @"%ProgramFiles%\Microsoft OneDrive\StandaloneUpdater\logs"
+            @"%ProgramFiles%\Microsoft OneDrive\StandaloneUpdater\logs",
+            @"%ProgramData%\Microsoft\Windows Defender\Scans",
+            @"%ProgramData%\Microsoft\Windows Defender\Support",
+            @"%ProgramData%\Microsoft\Windows Defender\Definition Updates",
+            @"%ProgramData%\Microsoft\Search\Data"
+        ];
+
+        internal static readonly string[] DefaultExcludedKeys =
+        [
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib",
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\Windows NT\CurrentVersion\Perflib"
         ];
 
         internal static readonly string[] DefaultMonitoredKeys =
@@ -266,7 +282,7 @@ namespace WinFIMLog
             var configuredKeys = ReadList("MonitoredKeys", DefaultMonitoredKeys).ToList();
             ScopeIdentity.EnsureConfigurationKeysMonitored(configuredKeys);
             string[] monitoredKeys = [.. configuredKeys.Order(StringComparer.OrdinalIgnoreCase)];
-            string[] excludedKeys = [.. ReadList("ExcludedKeys", [string.Empty]).Order()];
+            string[] excludedKeys = [.. ReadList("ExcludedKeys", DefaultExcludedKeys).Order()];
             ConfigurationValidator.Validate(configuredPaths, configuredExclusions, monitoredKeys, excludedKeys);
 
             return new EffectiveSettings

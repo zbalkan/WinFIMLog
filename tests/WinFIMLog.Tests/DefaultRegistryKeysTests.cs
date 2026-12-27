@@ -36,6 +36,15 @@ public sealed class DefaultRegistryKeysTests
     public void The_defaults_include_the_key_that_Windows_uses(string key) =>
         Assert.IsTrue(new RegistryScopeMatcher(Settings.DefaultMonitoredKeys, []).IsMatch(key), key);
 
+    // The defaults do not monitor these keys. The exclusion counts when somebody monitors a key above them.
+    [TestMethod]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\009", false, DisplayName = "Counter names")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\Windows NT\CurrentVersion\Perflib\009", false, DisplayName = "Counter names, 32-bit")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Dnscache\Performance", true, DisplayName = "DLL of a service, loaded for its counters")]
+    public void The_performance_counter_lists_are_excluded(string key, bool monitored) =>
+        Assert.AreEqual(monitored, new RegistryScopeMatcher([@"HKEY_LOCAL_MACHINE\SOFTWARE", @"HKEY_LOCAL_MACHINE\SYSTEM"],
+            Settings.DefaultExcludedKeys).IsMatch(key), key);
+
     [TestMethod]
     public void No_default_is_already_part_of_another()
     {

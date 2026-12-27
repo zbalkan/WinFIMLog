@@ -29,7 +29,8 @@ namespace WinFIMLog
             var jobs = services.GetServices<IHostedService>().OfType<BackgroundService>().ToArray();
             services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() =>
             {
-                if (jobs.Any(job => job.ExecuteTask?.IsFaulted == true))
+                // The host cancels the services only after this. One that is already cancelled has failed.
+                if (jobs.Any(job => job.ExecuteTask is { IsFaulted: true } or { IsCanceled: true }))
                 {
                     onFailure();
                 }

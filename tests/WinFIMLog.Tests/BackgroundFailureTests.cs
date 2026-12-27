@@ -46,23 +46,24 @@ public sealed class BackgroundFailureTests
     }
 
     [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public async Task Only_a_failed_background_service_makes_the_stop_a_failure(bool fails)
+    [DataRow(typeof(IOException))]
+    [DataRow(typeof(OperationCanceledException), DisplayName = "cancelled without a stop")]
+    [DataRow(null)]
+    public async Task Only_a_failed_background_service_makes_the_stop_a_failure(Type? failure)
     {
         var failures = 0;
-        using var host = new HostBuilder().ConfigureServices(services => services.AddHostedService(_ => new Job(fails))).Build();
+        using var host = new HostBuilder().ConfigureServices(services => services.AddHostedService(_ => new Job(failure))).Build();
         FailureRecovery.Watch(host.Services, () => failures++);
 
         await host.StartAsync();
-        if (!fails)
+        if (failure is null)
         {
             host.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
         }
 
         await host.WaitForShutdownAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
-        Assert.AreEqual(fails ? 1 : 0, failures);
+        Assert.AreEqual(failure is null ? 0 : 1, failures);
     }
 
     private static ILiteDbContext BrokenDatabase() => DispatchProxy.Create<ILiteDbContext, Broken>();
@@ -90,14 +91,14 @@ public sealed class BackgroundFailureTests
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => throw new IOException("The disk is broken.");
     }
 
-    private sealed class Job(bool fails) : BackgroundService
+    private sealed class Job(Type? failure) : BackgroundService
     {
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
             await Task.Yield();
-            if (fails)
+            if (failure is not null)
             {
-                throw new IOException("unexpected");
+                throw (Exception)Activator.CreateInstance(failure)!;
             }
 
             await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken);

@@ -151,7 +151,9 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Keyboard Layout
 HKEY_CURRENT_USER\Keyboard Layout\Preload
 
 Excluded keys:
-Registry keys to exclude from registry monitoring. Please type each key in one line without quotation marks.</string>
+Registry keys to exclude from registry monitoring. Please type each key in one line without quotation marks. This list replaces the default list completely, so start with the defaults:
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib
+HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\Windows NT\CurrentVersion\Perflib</string>
             <string id="polTpmIntegrity">Enable TPM-backed baseline integrity hardening</string>
             <string id="polTpmIntegrity_HELP">When enabled, WinFIMLog signs each completed baseline with a machine key that cannot be exported. The key is created in the Microsoft Platform Crypto Provider, which uses the TPM.
 

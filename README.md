@@ -82,7 +82,7 @@ Changes apply after the refresh interval, except `CaptureQueueCapacity`, which n
 | `HashLimitMB` | 1024 | Larger files are not hashed |
 | `EnableRegistryMonitoring` | 1 | 0 turns registry monitoring off |
 | `MonitoredKeys` | See below | Registry keys to monitor |
-| `ExcludedKeys` | Empty | Registry keys to leave out |
+| `ExcludedKeys` | See below | Registry keys to leave out |
 | `FileSystemSnapshotInterval` | 21600 | Seconds between file snapshots, at least 60 |
 | `RegistrySnapshotInterval` | 21600 | Seconds between registry snapshots, at least 60 |
 | `HeartbeatInterval` | 60 | Seconds between health events. 0 turns them off |
@@ -145,6 +145,8 @@ Excluded:
 
 <details>
 <summary>Default registry keys</summary>
+
+Monitored:
 
 ```text
 HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog
@@ -211,6 +213,13 @@ HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows\CurrentVersion\RunOnce
 HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\LSA
 HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Keyboard Layout
 HKEY_CURRENT_USER\Keyboard Layout\Preload
+```
+
+Excluded:
+
+```text
+HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib
+HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\Windows NT\CurrentVersion\Perflib
 ```
 
 </details>

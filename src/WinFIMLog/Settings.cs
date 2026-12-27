@@ -45,6 +45,12 @@ namespace WinFIMLog
             @"%ProgramData%\Microsoft\Search\Data"
         ];
 
+        internal static readonly string[] DefaultExcludedKeys =
+        [
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib",
+            @"HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\Windows NT\CurrentVersion\Perflib"
+        ];
+
         internal static readonly string[] DefaultMonitoredKeys =
         [
             @"HKEY_LOCAL_MACHINE\SOFTWARE\WinFIMLog",
@@ -276,7 +282,7 @@ namespace WinFIMLog
             var configuredKeys = ReadList("MonitoredKeys", DefaultMonitoredKeys).ToList();
             ScopeIdentity.EnsureConfigurationKeysMonitored(configuredKeys);
             string[] monitoredKeys = [.. configuredKeys.Order(StringComparer.OrdinalIgnoreCase)];
-            string[] excludedKeys = [.. ReadList("ExcludedKeys", [string.Empty]).Order()];
+            string[] excludedKeys = [.. ReadList("ExcludedKeys", DefaultExcludedKeys).Order()];
             ConfigurationValidator.Validate(configuredPaths, configuredExclusions, monitoredKeys, excludedKeys);
 
             return new EffectiveSettings

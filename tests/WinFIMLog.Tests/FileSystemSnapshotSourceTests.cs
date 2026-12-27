@@ -206,6 +206,8 @@ public sealed class FileSystemSnapshotSourceTests
             // A real file cannot have this hash, so it shows which files were not read again.
             foreach (var member in first.Values.Where(x => x.ContentHash is not null)) member.ContentHash = "first scan";
 
+            // Windows counts file times in steps of some milliseconds.
+            System.Threading.Thread.Sleep(50);
             File.WriteAllText(files[1], "new");
             // The change time also reveals a file with old times that takes the place of another.
             var other = Path.Combine(root.FullName, "other");

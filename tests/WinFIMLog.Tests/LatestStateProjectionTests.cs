@@ -257,7 +257,9 @@ public sealed class LatestStateProjectionTests
                 Consumer(new ChangeBuffer<FileSystemChange>(), buffer, context).ProcessChanges();
             }
 
-            Assert.AreEqual("second", context.RegistryChanges.FindAll().Single().Id);
+            var stored = context.RegistryChanges.FindAll().Single();
+            Assert.AreEqual("second", stored.Id);
+            Assert.AreEqual(@"HKEY_LOCAL_MACHINE\SOFTWARE\Test\Value ", stored.Entity);
             Assert.AreEqual(2, context.EventOutbox.Count());
         }
         finally

@@ -28,6 +28,13 @@ namespace WinFIMLog.Snapshots
             Func<string, IEnumerable<string>> enumerateChildren) : this(hashLimitMb, isIncluded) =>
             this.enumerateChildren = enumerateChildren;
 
+        /// <summary>The items that another scan of the same snapshot found a moment ago.</summary>
+        /// <remarks>
+        /// A file with the same size and NTFS change time is not read again. This can miss a change by a
+        /// program that keeps the file open or forges that time. The next snapshot reads every file again.
+        /// </remarks>
+        internal IReadOnlyDictionary<string, BaselineMember>? Earlier { get; init; }
+
         public IReadOnlyList<BaselineMember> Capture(IEnumerable<string> roots, CancellationToken cancellationToken = default)
         {
             var output = new List<BaselineMember>();
@@ -133,6 +140,15 @@ namespace WinFIMLog.Snapshots
                 member.SizeBytes = new FileInfo(path).Length;
                 if (member.SizeBytes > hashSizeLimit)
                 { member.HashState = HashEvidenceState.SkippedBySizeCap; return; }
+                if (Earlier?.GetValueOrDefault(member.Identity) is { HashState: HashEvidenceState.Hashed } earlier &&
+                    member.ChangeTimeTicks is { } changed && earlier.ChangeTimeTicks == changed &&
+                    earlier.SizeBytes == member.SizeBytes)
+                {
+                    member.ContentHash = earlier.ContentHash;
+                    member.HashState = HashEvidenceState.Hashed;
+                    return;
+                }
+
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 member.ContentHash = Convert.ToHexString(SHA256.HashData(stream));
                 member.HashState = HashEvidenceState.Hashed;

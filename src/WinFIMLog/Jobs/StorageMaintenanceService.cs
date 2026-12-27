@@ -18,11 +18,19 @@ namespace WinFIMLog.Jobs
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                var days = Math.Max(1, options.Value.DeliveredOutboxDays);
-                var deleted = outbox.DeleteDeliveredBefore(DateTimeOffset.UtcNow.AddDays(-days));
-                if (deleted > 0)
+                try
                 {
-                    logger.LogInformation("Removed {Count} delivered Event Log outbox records", deleted);
+                    var days = Math.Max(1, options.Value.DeliveredOutboxDays);
+                    var deleted = outbox.DeleteDeliveredBefore(DateTimeOffset.UtcNow.AddDays(-days));
+                    if (deleted > 0)
+                    {
+                        logger.LogInformation("Removed {Count} delivered Event Log outbox records", deleted);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    // An exception that leaves this method stops the whole service.
+                    logger.LogError(exception, "Delivered Event Log outbox records could not be removed");
                 }
 
                 await Task.Delay(TimeSpan.FromHours(1), stoppingToken);

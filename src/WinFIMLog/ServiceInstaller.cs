@@ -146,6 +146,8 @@ namespace WinFIMLog
 
             RunSc("description", ServiceName, Description);
             RunSc("failure", ServiceName, "reset=", "86400", "actions=", "restart/60000/restart/60000/restart/60000");
+            // Also restart after a stop with an error code, see FailureRecovery.
+            RunSc("failureflag", ServiceName, "1");
             EventProviderInstaller.Register(installDirectory);
 
             if (startService)

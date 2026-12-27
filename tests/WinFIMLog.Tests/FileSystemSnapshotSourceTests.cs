@@ -44,6 +44,26 @@ public sealed class FileSystemSnapshotSourceTests
     }
 
     [TestMethod]
+    public void The_content_of_a_folder_with_an_excluded_extension_is_captured()
+    {
+        var root = Directory.CreateTempSubdirectory("winfimlog-extension-");
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "hidden.log", "tools"));
+            var program = Path.Combine(folder.FullName, "tool.exe");
+            var log = Path.Combine(folder.FullName, "tool.log");
+            File.WriteAllText(program, "program");
+            File.WriteAllText(log, "log");
+
+            var members = new FileSystemSnapshotSource(1, path => !path.EndsWith(".log", StringComparison.OrdinalIgnoreCase))
+                .Capture([root.FullName]);
+
+            Assert.AreSequenceEqual([root.FullName, folder.FullName, program], members.Select(member => member.Path).Order(StringComparer.Ordinal));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [TestMethod]
     public void Capture_records_reparse_point_without_traversing_target()
     {
         var root = Directory.CreateTempSubdirectory("winfimlog-root-");

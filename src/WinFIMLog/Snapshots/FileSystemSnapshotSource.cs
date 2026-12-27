@@ -160,14 +160,38 @@ namespace WinFIMLog.Snapshots
             }
         }
 
+        /// <summary>Adds the children of a folder that is excluded only because its name ends like an excluded file.</summary>
+        /// <remarks>An excluded folder prunes its entire subtree. Its children are not listed.</remarks>
+        private void AddContentOfExcluded(string path, Stack<string> pending)
+        {
+            if (!isIncluded(Path.Combine(path, "content"))) return;
+
+            try
+            {
+                var attributes = File.GetAttributes(path);
+                if (!attributes.HasFlag(FileAttributes.Directory) || attributes.HasFlag(FileAttributes.ReparsePoint)) return;
+                foreach (var child in enumerateChildren(path))
+                {
+                    pending.Push(child);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // The item is gone or cannot be listed, and an excluded item is not evidence itself.
+            }
+        }
+
         private void CaptureNode(string path, List<BaselineMember> output, Stack<string>? pending,
             CancellationToken cancellationToken, bool listFolder = true)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Excluded directories prune their entire subtree; capture and notification
-            // admission therefore use exactly the same effective-scope predicate.
-            if (!isIncluded(path)) return;
+            // Capture and notification admission use exactly the same effective-scope predicate.
+            if (!isIncluded(path))
+            {
+                if (pending is not null) AddContentOfExcluded(path, pending);
+                return;
+            }
 
             FileAttributes attributes;
             try { attributes = File.GetAttributes(path); }

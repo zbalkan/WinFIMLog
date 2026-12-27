@@ -108,31 +108,7 @@ namespace WinFIMLog
 
                 try
                 {
-                    var records = new List<(EventContract Record, bool Error)>(fsChanges.Count);
-                    var states = new LatestStates<FileSystemChange>(_ctx.FileSystemChanges);
-                    foreach (var change in fsChanges)
-                    {
-                        if (_settings.EnableLocalDatabase)
-                        {
-                            // The state before a rename is stored under the old name.
-                            change.SetPrevious(states.Find(change.OldPath ?? change.Entity));
-                            if (change.OldPath is not null)
-                            {
-                                states.Remove(change.OldPath);
-                            }
-
-                            states.Update(change);
-                        }
-
-                        records.Add((FindingEventFactory.FileSystem(change), false));
-                    }
-                    Retry(() => _outbox.EnqueueBatch(records, () =>
-                    {
-                        if (_settings.EnableLocalDatabase)
-                        {
-                            states.Save();
-                        }
-                    }), "LiteDBOutbox");
+                    Retry(() => _outbox.EnqueueBatch(() => Store(fsChanges)), "LiteDBOutbox");
                     Debug.WriteLine($"Successfully persisted and enqueued {fsCount} items.");
                 }
                 catch
@@ -157,24 +133,7 @@ namespace WinFIMLog
                 var regChanges = _regStore.Take(regCount);
                 try
                 {
-                    var records = new List<(EventContract Record, bool Error)>(regChanges.Count);
-                    var states = new LatestStates<RegistryChange>(_ctx.RegistryChanges);
-                    foreach (var change in regChanges)
-                    {
-                        if (_settings.EnableLocalDatabase)
-                        {
-                            change.PreviousACL = states.Find(change.Entity)?.ACLs ?? string.Empty;
-                            states.Update(change);
-                        }
-                        records.Add((FindingEventFactory.Registry(change), false));
-                    }
-                    Retry(() => _outbox.EnqueueBatch(records, () =>
-                    {
-                        if (_settings.EnableLocalDatabase)
-                        {
-                            states.Save();
-                        }
-                    }), "LiteDBOutbox");
+                    Retry(() => _outbox.EnqueueBatch(() => Store(regChanges)), "LiteDBOutbox");
                     Debug.WriteLine($"Successfully persisted and enqueued {regCount} items.");
                 }
                 catch
@@ -187,6 +146,47 @@ namespace WinFIMLog
             }
 
             return false;
+        }
+
+        // Stores the latest states and returns the events. A failed transaction repeats all of it.
+        private List<(EventContract Record, bool Error)> Store(List<FileSystemChange> changes)
+        {
+            if (_settings.EnableLocalDatabase)
+            {
+                var states = new LatestStates<FileSystemChange>(_ctx.FileSystemChanges);
+                foreach (var change in changes)
+                {
+                    // The state before a rename is stored under the old name.
+                    change.SetPrevious(states.Find(change.OldPath ?? change.Entity));
+                    if (change.OldPath is not null)
+                    {
+                        states.Remove(change.OldPath);
+                    }
+
+                    states.Update(change);
+                }
+
+                states.Save();
+            }
+
+            return changes.ConvertAll(change => (FindingEventFactory.FileSystem(change), false));
+        }
+
+        private List<(EventContract Record, bool Error)> Store(List<RegistryChange> changes)
+        {
+            if (_settings.EnableLocalDatabase)
+            {
+                var states = new LatestStates<RegistryChange>(_ctx.RegistryChanges);
+                foreach (var change in changes)
+                {
+                    change.PreviousACL = states.Find(change.Entity)?.ACLs ?? string.Empty;
+                    states.Update(change);
+                }
+
+                states.Save();
+            }
+
+            return changes.ConvertAll(change => (FindingEventFactory.Registry(change), false));
         }
 
         private void Retry(Func<int> write, string sink)

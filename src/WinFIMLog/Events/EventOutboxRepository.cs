@@ -34,23 +34,35 @@ namespace WinFIMLog.Events
             return deleted;
         }
 
-        public void Delivered(EventOutboxRecord item)
+        /// <remarks>
+        /// Every transaction opens the database file, writes it to disk and closes it. One transaction
+        /// for all items is therefore much faster than one for each.
+        /// </remarks>
+        public void Delivered(IReadOnlyList<EventOutboxRecord> items)
         {
-            item.DeliveryAttempts++;
-            item.DeliveredAt = DateTimeOffset.UtcNow;
-            item.LastError = null;
+            foreach (var item in items)
+            {
+                item.DeliveryAttempts++;
+                item.DeliveredAt = DateTimeOffset.UtcNow;
+                item.LastError = null;
+            }
+
             try
             {
-                if (!context.ExecuteTransaction(() => context.EventOutbox.Update(item)))
+                if (!context.ExecuteTransaction(() => context.EventOutbox.Update(items)))
                 {
                     throw new InvalidOperationException("Could not commit Event Log delivery acknowledgement.");
                 }
             }
             catch
             {
-                // The record is still pending in the database. Saving it as failed must not mark it delivered.
-                item.DeliveryAttempts--;
-                item.DeliveredAt = null;
+                // The records are still pending in the database. Saving them as failed must not mark them delivered.
+                foreach (var item in items)
+                {
+                    item.DeliveryAttempts--;
+                    item.DeliveredAt = null;
+                }
+
                 throw;
             }
         }
@@ -67,17 +79,14 @@ namespace WinFIMLog.Events
         }
 
         public void Enqueue(EventContract record, bool error = false) =>
-                                                    EnqueueBatch([(record, error)]);
+                                                    EnqueueBatch(() => [(record, error)]);
 
-        public void EnqueueBatch(IEnumerable<(EventContract Record, bool Error)> records, Action? projection = null)
+        /// <param name="records">Creates the records. It runs in the transaction, so it can also read and write states.</param>
+        public void EnqueueBatch(Func<IEnumerable<(EventContract Record, bool Error)>> records)
         {
-            // Most callers already build a list. Reuse it instead of duplicating the batch and
-            // briefly retaining two arrays containing the same records.
-            var materialised = records as IReadOnlyList<(EventContract Record, bool Error)> ?? records.ToList();
             if (!context.ExecuteTransaction(() =>
             {
-                projection?.Invoke();
-                foreach (var item in materialised)
+                foreach (var item in records())
                 {
                     if (context.EventOutbox.Exists(x => x.Id == item.Record.RecordId))
                     {

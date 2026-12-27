@@ -124,14 +124,14 @@ namespace WinFIMLog.Events
             }
         }
 
-        /// <remarks>
-        /// The next attempt must survive a restart, so it is a time of the system clock. If that clock is
-        /// set back, it lies further ahead than any delay. The record is then due, not stuck.
-        /// </remarks>
         // Windows makes events readable about once a second, and a batch waits for that. The size of a
         // batch therefore limits the delivery rate.
         private const int BatchSize = 1000;
 
+        /// <remarks>
+        /// The next attempt must survive a restart, so it is a time of the system clock. If that clock is
+        /// set back, it lies further ahead than any delay. The record is then due, not stuck.
+        /// </remarks>
         public IReadOnlyList<EventOutboxRecord> Ready(DateTimeOffset now, int limit = BatchSize)
         {
             var latest = now.AddSeconds(LongestDelaySeconds);

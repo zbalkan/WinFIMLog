@@ -33,6 +33,9 @@ public sealed class DefaultRegistryKeysTests
     [DataRow(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Policies\System", DisplayName = "Policy value Shell of a user")]
     [DataRow(@"HKEY_CURRENT_USER\Software\Policies\Microsoft\Windows\System\Scripts\Logon\0\0", DisplayName = "Logon script of a user")]
     [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Active Setup\Installed Components\{A}", DisplayName = "StubPath")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\Windows\CurrentVersion\RunOnceEx\0001\Depend", DisplayName = "RunOnceEx, 32-bit")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\Windows NT\CurrentVersion\Windows", DisplayName = "AppInit_DLLs, 32-bit")]
+    [DataRow(@"HKEY_LOCAL_MACHINE\SOFTWARE\Wow6432Node\Microsoft\Active Setup\Installed Components\{A}", DisplayName = "StubPath, 32-bit")]
     public void The_defaults_include_the_key_that_Windows_uses(string key) =>
         Assert.IsTrue(new RegistryScopeMatcher(Settings.DefaultMonitoredKeys, []).IsMatch(key), key);
 

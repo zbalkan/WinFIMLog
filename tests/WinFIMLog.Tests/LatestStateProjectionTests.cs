@@ -243,6 +243,29 @@ public sealed class LatestStateProjectionTests
         }
     }
 
+    [TestMethod]
+    public async System.Threading.Tasks.Task A_registry_value_whose_name_ends_with_a_space_can_change_again()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-space-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            foreach (var id in new[] { "first", "second" })
+            {
+                var buffer = new ChangeBuffer<RegistryChange>();
+                await buffer.Add(RegistryChange(id, @"HKEY_LOCAL_MACHINE\SOFTWARE\Test\Value ", DateTimeOffset.UtcNow));
+                Consumer(new ChangeBuffer<FileSystemChange>(), buffer, context).ProcessChanges();
+            }
+
+            Assert.AreEqual("second", context.RegistryChanges.FindAll().Single().Id);
+            Assert.AreEqual(2, context.EventOutbox.Count());
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
     private static BufferConsumer Consumer(ChangeBuffer<FileSystemChange> fileBuffer, ChangeBuffer<RegistryChange> registryBuffer,
         ILiteDbContext context) => new(NullLogger<JobOrchestrator>.Instance, fileBuffer, registryBuffer, context,
         new Settings(SettingsAtomicPublicationTests.GenerationForTest("scope", "C:\\")),

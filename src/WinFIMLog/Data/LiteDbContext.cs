@@ -31,7 +31,9 @@ namespace WinFIMLog.Data
                 Filename = options.Value.DatabasePath,
                 Connection = ConnectionType.Shared,
                 InitialSize = InitialDatabaseSize
-            });
+            },
+                // Evidence is stored as it is. A name that lost its outer spaces is not found again.
+                new BsonMapper { TrimWhitespace = false });
 
             FileSystemChanges = _database.GetCollection<FileSystemChange>("fileSystemChanges");
             FileSystemChanges.EnsureIndex(x => x.Id);

@@ -45,6 +45,26 @@ public sealed class BaselineRepositoryTests
         Assert.AreEqual(member.Fingerprint, repository.Members(baseline.Id).Single().Fingerprint);
     }
 
+    // Registry value names, stream names and account names can start or end with a space.
+    [TestMethod]
+    [DataRow(@"KEY\VALUE ", "acl", "stream")]
+    [DataRow(@"KEY\VALUE", "acl ", "stream")]
+    [DataRow(@"KEY\VALUE", "acl", " stream ")]
+    public void An_unchanged_item_with_outer_spaces_is_not_a_finding(string identity, string acl, string stream)
+    {
+        BaselineMember Item()
+        {
+            var item = Member(identity, "hash");
+            item.AclEvidence = acl;
+            item.StreamNames = [stream];
+            return item;
+        }
+
+        repository.ReconcileAndComplete(repository.Begin(BaselineSource.FileSystem, "scope", "volume"), [Item()]);
+
+        Assert.IsEmpty(repository.ReconcileAndComplete(repository.Begin(BaselineSource.FileSystem, "scope", "volume"), [Item()]));
+    }
+
     [TestCleanup]
     public void Cleanup()
     {

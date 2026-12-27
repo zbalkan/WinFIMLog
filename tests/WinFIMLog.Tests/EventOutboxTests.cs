@@ -194,12 +194,12 @@ public sealed class EventOutboxTests
     {
         Assert.Throws<InvalidOperationException>(() => outbox.EnqueueBatch(Records));
 
-        Assert.AreEqual(0, context.FileSystemChanges.Count());
+        Assert.AreEqual(0, context.FileStates.Count());
         Assert.AreEqual(0, context.EventOutbox.Count());
 
         IEnumerable<(EventContract Record, bool Error)> Records()
         {
-            context.FileSystemChanges.Insert(new FIM.FileSystemChange { Id = "projection", Entity = "C:\\one" });
+            context.FileStates.Insert(LatestState.Of(new FIM.FileSystemChange { Entity = "C:\\one" }));
             yield return (Record("atomic"), false);
             throw new InvalidOperationException("fault injection");
         }
@@ -240,16 +240,16 @@ public sealed class EventOutboxTests
         { }
     }
 
-    private sealed class FailingCommitContext(ILiteDbContext inner) : ILiteDbContext
+    internal sealed class FailingCommitContext(ILiteDbContext inner) : ILiteDbContext
     {
         public ILiteCollection<BaselineMember> BaselineMembers => inner.BaselineMembers;
         public ILiteCollection<BaselineMetadata> Baselines => inner.Baselines;
         public int CommitsToFail { get; set; }
         public ILiteCollection<JournalPosition> JournalPositions => inner.JournalPositions;
         public ILiteCollection<EventOutboxRecord> EventOutbox => inner.EventOutbox;
-        public ILiteCollection<FIM.FileSystemChange> FileSystemChanges => inner.FileSystemChanges;
+        public ILiteCollection<LatestState> FileStates => inner.FileStates;
         public ILiteCollection<ReconciliationResult> ReconciliationResults => inner.ReconciliationResults;
-        public ILiteCollection<FIM.RegistryChange> RegistryChanges => inner.RegistryChanges;
+        public ILiteCollection<LatestState> RegistryStates => inner.RegistryStates;
 
         public void Dispose()
         { }

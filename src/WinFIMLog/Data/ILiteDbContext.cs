@@ -1,7 +1,6 @@
 ﻿using System;
 using LiteDB;
 using WinFIMLog.Events;
-using WinFIMLog.FIM;
 using WinFIMLog.Snapshots;
 
 namespace WinFIMLog.Data
@@ -12,10 +11,10 @@ namespace WinFIMLog.Data
         ILiteCollection<BaselineMetadata> Baselines { get; }
         ILiteCollection<EventOutboxRecord> EventOutbox { get; }
         ILiteCollection<JournalPosition> JournalPositions { get; }
-        ILiteCollection<FileSystemChange> FileSystemChanges { get; }
+        ILiteCollection<LatestState> FileStates { get; }
 
         ILiteCollection<ReconciliationResult> ReconciliationResults { get; }
-        ILiteCollection<RegistryChange> RegistryChanges { get; }
+        ILiteCollection<LatestState> RegistryStates { get; }
 
         bool ExecuteTransaction(Action action);
     }

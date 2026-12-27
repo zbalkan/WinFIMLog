@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using LiteDB;
-using WinFIMLog.FIM;
 
 namespace WinFIMLog.Data
 {
@@ -10,44 +9,33 @@ namespace WinFIMLog.Data
     /// The database holds the state before the batch. Changes of the batch are kept here until they
     /// are saved, so that each change is compared with the one just before it.
     /// </remarks>
-    internal sealed class LatestStates<T>(ILiteCollection<T> stored)
-        where T : Change
+    internal sealed class LatestStates(ILiteCollection<LatestState> stored)
     {
-        private readonly Dictionary<string, T?> updated = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, LatestState?> updated = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Returns the latest state, or null if the item is not known.</summary>
-        public T? Find(string entity)
-        {
-            var key = LiteDbContext.NormalizeEntity(entity);
-            return updated.TryGetValue(key, out var state) ? state : FindStored(key);
-        }
+        public LatestState? Find(string entity) =>
+            updated.TryGetValue(entity, out var state) ? state : stored.FindById(LatestState.KeyOf(entity));
 
         /// <summary>Forgets an item, for example because it was renamed.</summary>
-        public void Remove(string entity) => updated[LiteDbContext.NormalizeEntity(entity)] = null;
+        public void Remove(string entity) => updated[entity] = null;
 
-        public void Update(T state)
-        {
-            state.NormalizedEntity = LiteDbContext.NormalizeEntity(state.Entity);
-            updated[state.NormalizedEntity] = state;
-        }
+        public void Update(LatestState state) => updated[state.Entity] = state;
 
         /// <summary>Writes the latest states. It can be repeated after a failed transaction.</summary>
         public void Save()
         {
-            foreach (var (key, state) in updated)
+            foreach (var (entity, state) in updated)
             {
-                if (FindStored(key) is { } previous)
+                if (state is null)
                 {
-                    stored.Delete(previous.Id);
+                    stored.Delete(LatestState.KeyOf(entity));
                 }
-
-                if (state is not null)
+                else
                 {
-                    stored.Insert(state);
+                    stored.Upsert(state);
                 }
             }
         }
-
-        private T? FindStored(string key) => stored.FindOne("$.NormalizedEntity = @0", key);
     }
 }

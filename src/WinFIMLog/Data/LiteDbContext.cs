@@ -3,7 +3,6 @@ using System.Threading;
 using LiteDB;
 using Microsoft.Extensions.Options;
 using WinFIMLog.Events;
-using WinFIMLog.FIM;
 using WinFIMLog.Snapshots;
 
 namespace WinFIMLog.Data
@@ -32,22 +31,16 @@ namespace WinFIMLog.Data
                 Connection = ConnectionType.Shared,
                 InitialSize = InitialDatabaseSize
             },
-                // Evidence is stored as it is. A name that lost its outer spaces is not found again.
-                new BsonMapper { TrimWhitespace = false });
+                Mapper());
 
-            FileSystemChanges = _database.GetCollection<FileSystemChange>("fileSystemChanges");
-            FileSystemChanges.EnsureIndex(x => x.Id);
-            RegistryChanges = _database.GetCollection<RegistryChange>("registryChanges");
-            RegistryChanges.EnsureIndex(x => x.Id);
-            FileSystemChanges.EnsureIndex(x => x.NormalizedEntity, true);
-            RegistryChanges.EnsureIndex(x => x.NormalizedEntity, true);
+            FileStates = _database.GetCollection<LatestState>("fileStates");
+            RegistryStates = _database.GetCollection<LatestState>("registryStates");
 
             Baselines = _database.GetCollection<BaselineMetadata>("baselines");
             Baselines.EnsureIndex(x => x.Status);
             Baselines.EnsureIndex(x => x.Source);
             BaselineMembers = _database.GetCollection<BaselineMember>("baselineMembers");
             BaselineMembers.EnsureIndex(x => x.BaselineId);
-            BaselineMembers.EnsureIndex(x => x.Identity);
             ReconciliationResults = _database.GetCollection<ReconciliationResult>("reconciliationResults");
             ReconciliationResults.EnsureIndex(x => x.BaselineId);
             ReconciliationResults.EnsureIndex(x => x.DeliveredAt);
@@ -62,12 +55,25 @@ namespace WinFIMLog.Data
         public ILiteCollection<BaselineMetadata> Baselines { get; }
         public ILiteCollection<EventOutboxRecord> EventOutbox { get; }
         public ILiteCollection<JournalPosition> JournalPositions { get; }
-        public ILiteCollection<FileSystemChange> FileSystemChanges { get; }
+        public ILiteCollection<LatestState> FileStates { get; }
 
         public ILiteCollection<ReconciliationResult> ReconciliationResults { get; }
-        public ILiteCollection<RegistryChange> RegistryChanges { get; }
+        public ILiteCollection<LatestState> RegistryStates { get; }
 
-        internal static string NormalizeEntity(string entity) => entity.ToUpperInvariant();
+        /// <summary>Stores evidence as it is.</summary>
+        /// <remarks>
+        /// By default LiteDB removes outer spaces, so a name is not found again. It also refuses text with
+        /// half of a surrogate pair, which Windows allows in names. Such text is stored as bytes.
+        /// </remarks>
+        private static BsonMapper Mapper()
+        {
+            var mapper = new BsonMapper { TrimWhitespace = false };
+            mapper.RegisterType(
+                text => text.Length == 0 ? BsonValue.Null
+                    : Utf16.IsValid(text) ? new BsonValue(text) : new BsonValue(Utf16.GetBytes(text)),
+                value => value.IsBinary ? Utf16.GetString(value.AsBinary) : value.AsString);
+            return mapper;
+        }
 
         #region Dispose
 

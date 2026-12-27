@@ -2,6 +2,7 @@ using System;
 using Microsoft.Diagnostics.Tracing.Parsers.Kernel;
 using Microsoft.Win32;
 using NUlid;
+using WinFIMLog.Events;
 using WinFIMLog.IO.Security;
 using WinFIMLog.Jobs;
 using WinFIMLog.Utils;
@@ -40,6 +41,7 @@ namespace WinFIMLog.FIM
             }
 
             CaptureEvidence(hive, fullName, written);
+            ValueData = Shorten(ValueData);
             CaptureAttribution(data, processes);
         }
 
@@ -211,6 +213,10 @@ namespace WinFIMLog.FIM
                 }
             });
         }
+
+        /// <summary>Limits the data to what an event can show, because a value can have many megabytes.</summary>
+        internal static string? Shorten(string? text) =>
+            text is null || text.Length <= EventFieldFormatter.MaximumValueLength ? text : EventFieldFormatter.FormatValue(text);
 
         private static string? ValueOrNull(object value)
         {

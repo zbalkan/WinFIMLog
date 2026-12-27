@@ -22,7 +22,7 @@ public sealed class LatestStateProjectionTests
         using var context = CreateContext(databasePath);
         try
         {
-            context.FileSystemChanges.Insert(FileChange("old", "C:\\old.txt", DateTimeOffset.UtcNow.AddSeconds(-1), "same"));
+            Store(context, FileChange("old", "C:\\old.txt", DateTimeOffset.UtcNow.AddSeconds(-1), "same"));
             var fileBuffer = new ChangeBuffer<FileSystemChange>();
             var renamed = FileChange("rename", "C:\\new.txt", DateTimeOffset.UtcNow, "same");
             renamed.OldPath = "C:\\old.txt";
@@ -32,8 +32,8 @@ public sealed class LatestStateProjectionTests
 
             Assert.IsTrue(consumer.ProcessChanges());
 
-            Assert.IsFalse(context.FileSystemChanges.Exists(x => x.Entity == "C:\\old.txt"));
-            Assert.IsTrue(context.FileSystemChanges.Exists(x => x.Entity == "C:\\new.txt"));
+            Assert.IsFalse(context.FileStates.Exists(x => x.Entity == "C:\\old.txt"));
+            Assert.IsTrue(context.FileStates.Exists(x => x.Entity == "C:\\new.txt"));
             var record = context.EventOutbox.FindById("rename");
             Assert.AreEqual((ushort)7777, record.EventId);
             Assert.AreEqual("RenamedOrMoved", record.Fields["Operation"]);
@@ -60,8 +60,8 @@ public sealed class LatestStateProjectionTests
 
             Assert.IsTrue(consumer.ProcessChanges());
 
-            Assert.AreEqual(1, context.FileSystemChanges.Count());
-            Assert.AreEqual("second", context.FileSystemChanges.FindOne(x => x.Entity == "c:\\evidence.txt").Id);
+            Assert.AreEqual(1, context.FileStates.Count());
+            Assert.AreEqual("two", context.FileStates.FindOne(x => x.Entity == "c:\\evidence.txt").Hash);
             Assert.AreEqual(2, context.EventOutbox.Count());
         }
         finally
@@ -91,8 +91,8 @@ public sealed class LatestStateProjectionTests
             var consumer = Consumer(fileBuffer, new ChangeBuffer<RegistryChange>(), context);
             while (consumer.ProcessChanges()) { }
 
-            Assert.AreEqual(files, context.FileSystemChanges.Count());
-            Assert.AreEqual(0, context.FileSystemChanges.Count(x => x.CurrentHash == "old"),
+            Assert.AreEqual(files, context.FileStates.Count());
+            Assert.AreEqual(0, context.FileStates.Count(x => x.Hash == "old"),
                 "The latest state of a file was replaced by an older one.");
         }
         finally
@@ -109,8 +109,8 @@ public sealed class LatestStateProjectionTests
         {
             using (var seed = CreateContext(databasePath))
             {
-                seed.FileSystemChanges.Insert(FileChange("old", "C:\\Evidence.txt", DateTimeOffset.UtcNow.AddMinutes(-1), "old"));
-                seed.FileSystemChanges.Insert(FileChange("other", "C:\\Other.txt", DateTimeOffset.UtcNow, "other"));
+                Store(seed, FileChange("old", "C:\\Evidence.txt", DateTimeOffset.UtcNow.AddMinutes(-1), "old"));
+                Store(seed, FileChange("other", "C:\\Other.txt", DateTimeOffset.UtcNow, "other"));
             }
 
             using var context = CreateContext(databasePath);
@@ -119,10 +119,9 @@ public sealed class LatestStateProjectionTests
             var consumer = Consumer(fileBuffer, new ChangeBuffer<RegistryChange>(), context);
 
             Assert.IsTrue(consumer.ProcessChanges());
-            Assert.AreEqual(2, context.FileSystemChanges.Count());
-            Assert.IsNotNull(context.FileSystemChanges.FindById("other"));
-            Assert.AreEqual("new", context.FileSystemChanges.FindOne(
-                x => x.NormalizedEntity == "C:\\EVIDENCE.TXT").Id);
+            Assert.AreEqual(2, context.FileStates.Count());
+            Assert.IsTrue(context.FileStates.Exists(x => x.Hash == "other"));
+            Assert.IsTrue(context.FileStates.Exists(x => x.Hash == "new"));
         }
         finally
         {
@@ -140,7 +139,7 @@ public sealed class LatestStateProjectionTests
             const string key = "HKEY_LOCAL_MACHINE\\Software\\Vendor";
             var stored = RegistryChange("stored", key, DateTimeOffset.UtcNow);
             stored.ACLs = "acl 0";
-            context.RegistryChanges.Insert(stored);
+            Store(context, stored);
             var buffer = new ChangeBuffer<RegistryChange>();
             foreach (var acl in new[] { "acl 1", "acl 2" })
             {
@@ -167,7 +166,7 @@ public sealed class LatestStateProjectionTests
         using var context = CreateContext(databasePath);
         try
         {
-            context.FileSystemChanges.Insert(FileChange("stored", "C:\\a.txt", DateTimeOffset.UtcNow, "hash 0"));
+            Store(context, FileChange("stored", "C:\\a.txt", DateTimeOffset.UtcNow, "hash 0"));
             var renamed = FileChange("renamed", "C:\\b.txt", DateTimeOffset.UtcNow, "hash 1");
             renamed.OldPath = "C:\\a.txt";
             var buffer = new ChangeBuffer<FileSystemChange>();
@@ -197,7 +196,7 @@ public sealed class LatestStateProjectionTests
         using var context = CreateContext(databasePath);
         try
         {
-            context.FileSystemChanges.Insert(FileChange("stored", "C:\\a.txt", DateTimeOffset.UtcNow, "hash 0"));
+            Store(context, FileChange("stored", "C:\\a.txt", DateTimeOffset.UtcNow, "hash 0"));
             var renamed = FileChange("renamed", "C:\\b.txt", DateTimeOffset.UtcNow, "hash 0");
             renamed.OldPath = "C:\\a.txt";
             var buffer = new ChangeBuffer<FileSystemChange>();
@@ -206,7 +205,7 @@ public sealed class LatestStateProjectionTests
 
             Consumer(buffer, new ChangeBuffer<RegistryChange>(), context).ProcessChanges();
 
-            Assert.AreEqual("changed", context.FileSystemChanges.FindAll().Single().Id);
+            Assert.AreEqual("hash 1", context.FileStates.FindAll().Single().Hash);
         }
         finally
         {
@@ -225,7 +224,7 @@ public sealed class LatestStateProjectionTests
         try
         {
             var vanished = DateTimeOffset.UtcNow;
-            context.FileSystemChanges.Insert(FileChange("stored", "C:\\a.txt", vanished.AddMinutes(storedMinutesLater), "hash 0"));
+            Store(context, FileChange("stored", "C:\\a.txt", vanished.AddMinutes(storedMinutesLater), "hash 0"));
             var deleted = FileChange("deleted", "C:\\a.txt", vanished, string.Empty);
             deleted.ChangeCategory = ChangeCategory.Deleted;
             deleted.DateTimeSource = EventTime.Journal;
@@ -235,7 +234,7 @@ public sealed class LatestStateProjectionTests
             Consumer(buffer, new ChangeBuffer<RegistryChange>(), context).ProcessChanges();
 
             Assert.AreEqual(previousHash, context.EventOutbox.FindById("deleted").Fields["PreviousHash"]);
-            Assert.AreEqual(storedHash ?? string.Empty, context.FileSystemChanges.FindAll().Single().CurrentHash ?? string.Empty);
+            Assert.AreEqual(storedHash ?? string.Empty, context.FileStates.FindAll().Single().Hash ?? string.Empty);
         }
         finally
         {
@@ -257,8 +256,7 @@ public sealed class LatestStateProjectionTests
                 Consumer(new ChangeBuffer<FileSystemChange>(), buffer, context).ProcessChanges();
             }
 
-            var stored = context.RegistryChanges.FindAll().Single();
-            Assert.AreEqual("second", stored.Id);
+            var stored = context.RegistryStates.FindAll().Single();
             Assert.AreEqual(@"HKEY_LOCAL_MACHINE\SOFTWARE\Test\Value ", stored.Entity);
             Assert.AreEqual(2, context.EventOutbox.Count());
         }
@@ -268,10 +266,127 @@ public sealed class LatestStateProjectionTests
         }
     }
 
+    [TestMethod]
+    [DataRow(16383, (int)'a', DisplayName = "longest value name")]
+    [DataRow(400, 0x5B57, DisplayName = "three bytes per character")]
+    [DataRow(1, 0xD800, DisplayName = "invalid Unicode")]
+    public async System.Threading.Tasks.Task A_name_that_Windows_allows_does_not_hold_back_other_changes(int length, int character)
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-name-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            var entity = @"HKEY_USERS\S-1-5-21-1\Software\Run\" + new string((char)character, length);
+            var buffer = new ChangeBuffer<RegistryChange>();
+            foreach (var (id, acl) in new[] { ("first", "acl 1"), ("second", "acl 2") })
+            {
+                var change = RegistryChange(id, entity, DateTimeOffset.UtcNow);
+                change.ACLs = acl;
+                await buffer.Add(change);
+                await buffer.Add(RegistryChange(id + " other", @"HKEY_LOCAL_MACHINE\Software\Other", DateTimeOffset.UtcNow));
+                Assert.IsTrue(Consumer(new ChangeBuffer<FileSystemChange>(), buffer, context).ProcessChanges());
+            }
+
+            Assert.AreEqual(4, context.EventOutbox.Count());
+            var second = context.EventOutbox.FindById("second").ToEventContract();
+            Assert.AreEqual("acl 1", second.Fields["PreviousAcl"], "The stored state of the item was not found again.");
+            Assert.AreEqual(EventFieldFormatter.FormatValue(entity.Replace("HKEY_USERS", "HKU")), EventFieldFormatter.FormatValue(second.Fields["TargetObject"]));
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [TestMethod]
+    public async System.Threading.Tasks.Task A_change_that_cannot_be_stored_is_reported_and_does_not_hold_back_others()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-reject-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            var buffer = new ChangeBuffer<FileSystemChange>();
+            await buffer.Add(FileChange("before", "C:\\before.txt", DateTimeOffset.UtcNow, "hash"));
+            var rejected = FileChange("rejected", "C:\\rejected.txt", DateTimeOffset.UtcNow, "hash");
+            // More than LiteDB accepts in one document.
+            rejected.ACLs = new string('x', 17 * 1024 * 1024);
+            await buffer.Add(rejected);
+            await buffer.Add(FileChange("after", "C:\\after.txt", DateTimeOffset.UtcNow, "hash"));
+
+            Assert.IsTrue(Consumer(buffer, new ChangeBuffer<RegistryChange>(), context, new QuietHealth()).ProcessChanges());
+
+            Assert.AreEqual(0, buffer.Count());
+            Assert.IsNotNull(context.EventOutbox.FindById("before"));
+            Assert.IsNotNull(context.EventOutbox.FindById("after"));
+            var gap = context.EventOutbox.FindOne(x => x.RecordType == "CoverageGap");
+            Assert.AreEqual("C:\\rejected.txt", gap.Fields["Scope"]);
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [TestMethod]
+    public async System.Threading.Tasks.Task Changes_wait_in_their_order_while_the_database_is_out_of_order()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-outage-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            var buffer = new ChangeBuffer<FileSystemChange>();
+            foreach (var id in new[] { "one", "two" })
+            {
+                await buffer.Add(FileChange(id, "C:\\a.txt", DateTimeOffset.UtcNow, id));
+            }
+
+            var broken = new EventOutboxTests.FailingCommitContext(context) { CommitsToFail = int.MaxValue };
+            Assert.Throws<InvalidOperationException>(() =>
+                Consumer(buffer, new ChangeBuffer<RegistryChange>(), broken, new QuietHealth()).ProcessChanges());
+
+            CollectionAssert.AreEqual(new[] { "one", "two" }, buffer.Take(10).ConvertAll(x => x.Id));
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
+    [TestMethod]
+    public async System.Threading.Tasks.Task A_short_database_failure_does_not_count_as_a_refused_change()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-short-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            var buffer = new ChangeBuffer<FileSystemChange>();
+            await buffer.Add(FileChange("one", "C:\\a.txt", DateTimeOffset.UtcNow, "one"));
+            // All attempts for the batch and the one for the single change.
+            var broken = new EventOutboxTests.FailingCommitContext(context) { CommitsToFail = 4 };
+            var consumer = Consumer(buffer, new ChangeBuffer<RegistryChange>(), broken, new QuietHealth());
+
+            Assert.Throws<InvalidOperationException>(() => consumer.ProcessChanges());
+            Assert.IsTrue(consumer.ProcessChanges());
+
+            Assert.AreEqual("one", context.EventOutbox.FindAll().Single().Id);
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
     private static BufferConsumer Consumer(ChangeBuffer<FileSystemChange> fileBuffer, ChangeBuffer<RegistryChange> registryBuffer,
-        ILiteDbContext context) => new(NullLogger<JobOrchestrator>.Instance, fileBuffer, registryBuffer, context,
+        ILiteDbContext context, IHealthReporter? health = null) => new(NullLogger<JobOrchestrator>.Instance, fileBuffer, registryBuffer, context,
         new Settings(SettingsAtomicPublicationTests.GenerationForTest("scope", "C:\\")),
-        new RecordingHealth(), new EventOutboxRepository(context));
+        health ?? new RecordingHealth(), new EventOutboxRepository(context));
+
+    private static void Store(LiteDbContext context, Change change)
+    {
+        var states = new LatestStates(change is FileSystemChange ? context.FileStates : context.RegistryStates);
+        states.Update(LatestState.Of(change));
+        states.Save();
+    }
 
     private static LiteDbContext CreateContext(string databasePath) =>
         new(Options.Create(new LiteDbOptions { DatabasePath = databasePath }));
@@ -316,6 +431,18 @@ public sealed class LatestStateProjectionTests
         { }
 
         public void SinkFailure(string sink, string reason, int attempt) => Assert.Fail($"Unexpected sink failure: {sink}/{reason}");
+
+        public void SourceRecovered(string source, string scope, string action)
+        { }
+    }
+
+    private sealed class QuietHealth : IHealthReporter
+    {
+        public void CoverageGap(string source, string scope, string reason, long lostCount = 1)
+        { }
+
+        public void SinkFailure(string sink, string reason, int attempt)
+        { }
 
         public void SourceRecovered(string source, string scope, string action)
         { }

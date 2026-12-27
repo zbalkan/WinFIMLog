@@ -13,13 +13,27 @@ namespace WinFIMLog.FIM
             IReadOnlyList<RawFileSystemNotification> notifications)
         {
             var output = new List<RawFileSystemNotification>(notifications.Count);
+            // Most paths of a large burst are new. Searching the output for each of them would take
+            // time with the square of the number of notifications.
+            var seen = new HashSet<string>(notifications.Count, StringComparer.OrdinalIgnoreCase);
             foreach (var notification in notifications)
             {
                 if (notification.OldPath is not null)
                 {
                     // A pre-rename Changed notification describes the same logical operation.
-                    output.RemoveAll(item => item.Category == ChangeCategory.Changed &&
-                        string.Equals(item.FullPath, notification.OldPath, StringComparison.OrdinalIgnoreCase));
+                    if (seen.Contains(notification.OldPath))
+                    {
+                        output.RemoveAll(item => item.Category == ChangeCategory.Changed &&
+                            string.Equals(item.FullPath, notification.OldPath, StringComparison.OrdinalIgnoreCase));
+                    }
+
+                    seen.Add(notification.FullPath);
+                    output.Add(notification);
+                    continue;
+                }
+
+                if (seen.Add(notification.FullPath))
+                {
                     output.Add(notification);
                     continue;
                 }

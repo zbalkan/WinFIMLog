@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using LiteDB;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using WinFIMLog.Data;
@@ -127,7 +128,7 @@ namespace WinFIMLog
                     {
                         _outbox.EnqueueBatch(() => store([changes[index]]));
                     }
-                    catch (Exception exception) when (exception is not IOException)
+                    catch (Exception exception) when (!IsDatabaseFailure(exception))
                     {
                         // If the database takes this report, it works and refuses only the change.
                         _outbox.Enqueue(EventContract.Create(EventIdCatalog.CoverageGap, "CoverageGap", Guid.NewGuid().ToString("N"),
@@ -148,6 +149,11 @@ namespace WinFIMLog
                 }
             }
         }
+
+        // InvalidOperationException means that a transaction did not commit.
+        private static bool IsDatabaseFailure(Exception exception) =>
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or
+                LiteException { ErrorCode: LiteException.LOCK_TIMEOUT };
 
         // Stores the latest states and returns the events. A failed transaction repeats all of it.
         private List<(EventContract Record, bool Error)> Store(List<FileSystemChange> changes)

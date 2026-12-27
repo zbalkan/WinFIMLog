@@ -352,6 +352,30 @@ public sealed class LatestStateProjectionTests
         }
     }
 
+    [TestMethod]
+    public async System.Threading.Tasks.Task A_short_database_failure_does_not_count_as_a_refused_change()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-short-{Guid.NewGuid():N}.db");
+        using var context = CreateContext(databasePath);
+        try
+        {
+            var buffer = new ChangeBuffer<FileSystemChange>();
+            await buffer.Add(FileChange("one", "C:\\a.txt", DateTimeOffset.UtcNow, "one"));
+            // All attempts for the batch and the one for the single change.
+            var broken = new EventOutboxTests.FailingCommitContext(context) { CommitsToFail = 4 };
+            var consumer = Consumer(buffer, new ChangeBuffer<RegistryChange>(), broken, new QuietHealth());
+
+            Assert.Throws<InvalidOperationException>(() => consumer.ProcessChanges());
+            Assert.IsTrue(consumer.ProcessChanges());
+
+            Assert.AreEqual("one", context.EventOutbox.FindAll().Single().Id);
+        }
+        finally
+        {
+            DeleteDatabase(databasePath);
+        }
+    }
+
     private static BufferConsumer Consumer(ChangeBuffer<FileSystemChange> fileBuffer, ChangeBuffer<RegistryChange> registryBuffer,
         ILiteDbContext context, IHealthReporter? health = null) => new(NullLogger<JobOrchestrator>.Instance, fileBuffer, registryBuffer, context,
         new Settings(SettingsAtomicPublicationTests.GenerationForTest("scope", "C:\\")),

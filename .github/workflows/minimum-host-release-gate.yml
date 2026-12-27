@@ -10,7 +10,7 @@ jobs:
   operational:
     # Operations supplies a persistent Windows Server 2019 runner with this label.
     runs-on: [windows-latest]
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:

@@ -116,7 +116,8 @@ Excluded:
 %SystemRoot%\System32\config
 %SystemRoot%\System32\catroot2
 %SystemRoot%\System32\LogFiles
-%SystemRoot%\System32\wbem
+%SystemRoot%\System32\wbem\Repository
+%SystemRoot%\System32\wbem\Logs
 %SystemRoot%\System32\WDI\LogFiles
 %SystemRoot%\System32\Microsoft\Protect\Recovery
 %SystemRoot%\System32\dhcp
@@ -125,14 +126,6 @@ Excluded:
 %SystemRoot%\System32\LServer
 %SystemRoot%\System32\spp\store
 %SystemRoot%\System32\SleepStudy
-%SystemRoot%\SysWOW64\winevt
-%SystemRoot%\SysWOW64\sru
-%SystemRoot%\SysWOW64\config
-%SystemRoot%\SysWOW64\catroot2
-%SystemRoot%\SysWOW64\LogFiles
-%SystemRoot%\SysWOW64\wbem
-%SystemRoot%\SysWOW64\WDI\LogFiles
-%SystemRoot%\SysWOW64\Microsoft\Protect\Recovery
 %ProgramFiles%\Windows Defender Advanced Threat Protection\Classification\Configuration
 %ProgramFiles%\Microsoft OneDrive\StandaloneUpdater\logs
 %ProgramData%\Microsoft\Windows Defender\Scans

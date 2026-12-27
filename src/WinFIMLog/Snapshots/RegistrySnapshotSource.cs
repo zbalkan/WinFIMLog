@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Win32;
 using WinFIMLog.IO.Security;
@@ -159,6 +160,23 @@ namespace WinFIMLog.Snapshots
         private static string[] Safe(Func<string[]> action)
         { try { return action(); } catch { return []; } }
 
+        /// <summary>Stores the data of a value, or only its hash if it is long.</summary>
+        /// <remarks>A value can have many megabytes, and the database refuses records above 16 MB.</remarks>
+        internal static void SetData(BaselineMember member, byte[]? data)
+        {
+            const int longestStoredData = 4096;
+            if (data is { Length: > longestStoredData })
+            {
+                member.ContentHash = Convert.ToHexString(SHA256.HashData(data));
+                member.HashState = HashEvidenceState.Hashed;
+                member.SizeBytes = data.Length;
+            }
+            else
+            {
+                member.RegistryValueData = data;
+            }
+        }
+
         private static byte[]? Serialise(object? value) => value switch
         { null => null, byte[] bytes => bytes, string[] strings => Encoding.UTF8.GetBytes(string.Join("\0", strings)), _ => Encoding.UTF8.GetBytes(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty) };
 
@@ -254,7 +272,7 @@ namespace WinFIMLog.Snapshots
             try
             {
                 var value = key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                return new BaselineMember
+                var member = new BaselineMember
                 {
                     Identity = Identity(path, SnapshotNodeType.RegistryValue),
                     Path = path,
@@ -262,9 +280,10 @@ namespace WinFIMLog.Snapshots
                     HashState = HashEvidenceState.NotApplicable,
                     AclState = keyMember.AclState,
                     AclEvidence = keyMember.AclEvidence,
-                    RegistryValueKind = key.GetValueKind(valueName).ToString(),
-                    RegistryValueData = Serialise(value)
+                    RegistryValueKind = key.GetValueKind(valueName).ToString()
                 };
+                SetData(member, Serialise(value));
+                return member;
             }
             catch (Exception exception) when (IsAccessDenied(exception)) { return Unavailable(path, SnapshotNodeType.RegistryValue, EvidenceAvailability.AccessDenied); }
             catch { return Unavailable(path, SnapshotNodeType.RegistryValue, EvidenceAvailability.Failed); }

@@ -4,8 +4,6 @@ namespace WinFIMLog.FIM
 {
     public class Change
     {
-        private string entity = string.Empty;
-
         /// <summary>ACL evidence, or null when it could not be read, for example after a key was deleted.</summary>
         public string? ACLs { get; set; }
 
@@ -35,22 +33,7 @@ namespace WinFIMLog.FIM
         /// <summary>How that time is known.</summary>
         public string DateTimeSource { get; set; } = EventTime.Notification;
 
-        public string Entity
-        {
-            get => entity;
-            set
-            {
-                entity = value;
-                NormalizedEntity = value.ToUpperInvariant();
-            }
-        }
-
-        /// <summary>Case-insensitive database key used by the latest-state projection.</summary>
-        /// <remarks>
-        /// LiteDB indexes compare persisted values rather than accepting a <see cref="StringComparer"/>.
-        /// The invariant-normalized identity allows a unique index and avoids full collection scans.
-        /// </remarks>
-        public string NormalizedEntity { get; set; } = string.Empty;
+        public string Entity { get; set; } = string.Empty;
 
         public string Id { get; set; } = string.Empty;
 

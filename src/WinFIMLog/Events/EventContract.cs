@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using WinFIMLog.Data;
 using WinFIMLog.IO;
 
 namespace WinFIMLog.Events
@@ -34,7 +35,7 @@ namespace WinFIMLog.Events
         /// <remarks>
         /// Windows discards an event above 64 KB, and a discarded record would stay in the outbox
         /// forever. No template has more than six unbounded fields, so this per-value limit keeps
-        /// every event deliverable. The outbox keeps the complete value.
+        /// every event deliverable. The outbox keeps the complete value, except for long registry data.
         /// </remarks>
         internal const int MaximumValueLength = 4096;
 
@@ -65,6 +66,10 @@ namespace WinFIMLog.Events
             {
                 case string text:
                     AppendText(ref buffer, text);
+                    break;
+                case byte[] text:
+                    // The database returns text that is not valid Unicode as bytes.
+                    AppendText(ref buffer, Utf16.GetString(text));
                     break;
                 case bool boolean:
                     buffer.Append(boolean);

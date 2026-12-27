@@ -65,6 +65,36 @@ public sealed class BaselineRepositoryTests
         Assert.IsEmpty(repository.ReconcileAndComplete(repository.Begin(BaselineSource.FileSystem, "scope", "volume"), [Item()]));
     }
 
+    [TestMethod]
+    [DataRow(1100, (int)'a', DisplayName = "long path")]
+    [DataRow(1, 0xD800, DisplayName = "invalid Unicode")]
+    public void A_name_that_Windows_allows_does_not_prevent_a_baseline(int length, int character)
+    {
+        BaselineMember[] Items() => [Member(@"C:\" + new string((char)character, length), "hash")];
+        repository.ReconcileAndComplete(repository.Begin(BaselineSource.FileSystem, "scope", "volume"), Items());
+
+        Assert.IsEmpty(repository.ReconcileAndComplete(repository.Begin(BaselineSource.FileSystem, "scope", "volume"), Items()),
+            "The unchanged item was not found again.");
+    }
+
+    [TestMethod]
+    public void A_registry_value_above_the_record_limit_is_compared_without_storing_its_data()
+    {
+        BaselineMember[] Items(byte last)
+        {
+            var data = new byte[17 * 1024 * 1024];
+            data[^1] = last;
+            var item = Member(@"VALUE|HKLM\LARGE", string.Empty);
+            RegistrySnapshotSource.SetData(item, data);
+            return [item];
+        }
+
+        repository.ReconcileAndComplete(repository.Begin(BaselineSource.Registry, "scope", "hive"), Items(0));
+
+        Assert.IsEmpty(repository.ReconcileAndComplete(repository.Begin(BaselineSource.Registry, "scope", "hive"), Items(0)));
+        Assert.HasCount(1, repository.ReconcileAndComplete(repository.Begin(BaselineSource.Registry, "scope", "hive"), Items(1)));
+    }
+
     [TestCleanup]
     public void Cleanup()
     {

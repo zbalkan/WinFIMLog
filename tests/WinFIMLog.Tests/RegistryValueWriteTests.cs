@@ -2,6 +2,7 @@ using System;
 using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Win32;
+using WinFIMLog.Events;
 using WinFIMLog.FIM;
 
 namespace WinFIMLog.Tests;
@@ -54,4 +55,16 @@ public sealed class RegistryValueWriteTests
     }
 
     private static RegistryValueWrite Write(RegistryValueKind kind, byte[] data) => new((int)kind, data.Length, data);
+
+    [TestMethod]
+    public void Long_data_is_shortened_once_and_shows_its_length()
+    {
+        var shortened = RegistryChange.Shorten(new string('a', 18_000_000));
+
+        Assert.IsNotNull(shortened);
+        Assert.IsLessThanOrEqualTo(EventFieldFormatter.MaximumValueLength, shortened.Length);
+        Assert.Contains("original length 18000000", shortened);
+        Assert.AreEqual(shortened, EventFieldFormatter.FormatValue(shortened));
+        Assert.AreEqual("line\n", RegistryChange.Shorten("line\n"));
+    }
 }

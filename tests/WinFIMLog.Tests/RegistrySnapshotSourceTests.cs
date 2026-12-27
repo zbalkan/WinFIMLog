@@ -59,6 +59,29 @@ public sealed class RegistrySnapshotSourceTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void The_longest_names_that_Windows_allows_are_captured()
+    {
+        var path = $@"Software\WinFIMLogTests\{Guid.NewGuid():N}";
+        var nested = path + string.Concat(System.Linq.Enumerable.Repeat(@"\" + new string('k', 255), 6));
+        var valueName = new string('v', 16_383);
+        using (var key = Registry.CurrentUser.CreateSubKey(nested))
+        {
+            key.SetValue(valueName, "data");
+        }
+
+        try
+        {
+            var members = new RegistrySnapshotSource().Capture([@"HKEY_CURRENT_USER\" + path]);
+
+            var value = members.Single(x => x.NodeType == SnapshotNodeType.RegistryValue);
+            Assert.EndsWith(nested + @"\" + valueName, value.Path);
+            Assert.IsNotNull(value.RegistryValueData);
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path, false); }
+    }
+
+    [TestMethod]
     public void Key_and_value_at_the_same_path_have_distinct_identities()
     {
         var path = @"HKEY_LOCAL_MACHINE\Software\Vendor\Name";

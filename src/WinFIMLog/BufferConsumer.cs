@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
@@ -14,7 +14,7 @@ namespace WinFIMLog
 {
     internal partial class BufferConsumer : BackgroundService
     {
-        private const int BUCKET_SIZE = 500;
+        private const int BatchSize = 500;
 
         private readonly ILiteDbContext _ctx;
 
@@ -46,7 +46,7 @@ namespace WinFIMLog
         }
 
         // Cannot run in parallel as the local database does not support concurrent writes.
-        internal bool ProcessChanges() => ProcessFileSystemChanges() || ProcessRegistryChanges();
+        internal bool ProcessChanges() => Process(_fsStore, Store) || Process(_regStore, Store);
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -69,7 +69,7 @@ namespace WinFIMLog
                     }
                     catch (Exception exception)
                     {
-                        // ProcessChanges has already returned the batch to its buffer. Keep the
+                        // ProcessChanges has already returned the changes to their buffer. Keep the
                         // hosted worker alive so a transient disk/database outage can recover.
                         _health.SinkFailure("Service", exception.GetType().Name, 4);
                         await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
@@ -98,54 +98,55 @@ namespace WinFIMLog
             }
         }
 
-        private bool ProcessFileSystemChanges()
+        private bool Process<T>(IBuffer<T> buffer, Func<List<T>, List<(EventContract Record, bool Error)>> store)
+            where T : Change
         {
-            // read from stores as bulk and write to database.
-            var fsCount = Math.Min(_fsStore.Count(), BUCKET_SIZE);
-            if (fsCount > 0)
+            var changes = buffer.Take(BatchSize);
+            if (changes.Count == 0)
             {
-                var fsChanges = _fsStore.Take(fsCount);
-
-                try
-                {
-                    Retry(() => _outbox.EnqueueBatch(() => Store(fsChanges)), "LiteDBOutbox");
-                    Debug.WriteLine($"Successfully persisted and enqueued {fsCount} items.");
-                }
-                catch
-                {
-                    // Taking a batch is not an acknowledgement: return it on terminal sink
-                    // failure so later iterations can retry rather than silently losing it.
-                    _fsStore.Return(fsChanges);
-                    throw;
-                }
-
-                return true;
+                return false;
             }
 
-            return false;
+            if (!TryStore(changes, store))
+            {
+                StoreOneByOne(changes, store, buffer);
+            }
+
+            return true;
         }
 
-        private bool ProcessRegistryChanges()
+        /// <summary>Stores a batch that failed as a whole, so that one change cannot hold back the others.</summary>
+        private void StoreOneByOne<T>(List<T> changes, Func<List<T>, List<(EventContract Record, bool Error)>> store, IBuffer<T> buffer)
+            where T : Change
         {
-            var regCount = Math.Min(_regStore.Count(), BUCKET_SIZE);
-            if (regCount > 0)
+            for (var index = 0; index < changes.Count; index++)
             {
-                var regChanges = _regStore.Take(regCount);
                 try
                 {
-                    Retry(() => _outbox.EnqueueBatch(() => Store(regChanges)), "LiteDBOutbox");
-                    Debug.WriteLine($"Successfully persisted and enqueued {regCount} items.");
+                    try
+                    {
+                        _outbox.EnqueueBatch(() => store([changes[index]]));
+                    }
+                    catch (Exception exception) when (exception is not IOException)
+                    {
+                        // If the database takes this report, it works and refuses only the change.
+                        _outbox.Enqueue(EventContract.Create(EventIdCatalog.CoverageGap, "CoverageGap", Guid.NewGuid().ToString("N"),
+                            changes[index].ScopeHash, new Dictionary<string, object?>
+                            {
+                                ["Source"] = "Database",
+                                ["Scope"] = changes[index].Entity,
+                                ["Reason"] = $"ChangeRefused:{exception.GetType().Name}",
+                                ["LostCount"] = 1L
+                            }), error: true);
+                    }
                 }
                 catch
                 {
-                    _regStore.Return(regChanges);
+                    // The database is out of order. The changes wait in their order for the next attempt.
+                    buffer.Return(changes[index..]);
                     throw;
                 }
-
-                return true;
             }
-
-            return false;
         }
 
         // Stores the latest states and returns the events. A failed transaction repeats all of it.
@@ -153,11 +154,11 @@ namespace WinFIMLog
         {
             if (_settings.EnableLocalDatabase)
             {
-                var states = new LatestStates<FileSystemChange>(_ctx.FileSystemChanges);
+                var states = new LatestStates(_ctx.FileStates);
                 foreach (var change in changes)
                 {
                     // A change from the journal can be older than the stored state.
-                    if (change.DateTimeSource == EventTime.Journal && states.Find(change.Entity)?.DateTime > change.DateTime)
+                    if (change.DateTimeSource == EventTime.Journal && states.Find(change.Entity)?.Time > change.DateTime)
                     {
                         continue;
                     }
@@ -169,7 +170,7 @@ namespace WinFIMLog
                         states.Remove(change.OldPath);
                     }
 
-                    states.Update(change);
+                    states.Update(LatestState.Of(change));
                 }
 
                 states.Save();
@@ -182,11 +183,11 @@ namespace WinFIMLog
         {
             if (_settings.EnableLocalDatabase)
             {
-                var states = new LatestStates<RegistryChange>(_ctx.RegistryChanges);
+                var states = new LatestStates(_ctx.RegistryStates);
                 foreach (var change in changes)
                 {
-                    change.PreviousACL = states.Find(change.Entity)?.ACLs ?? string.Empty;
-                    states.Update(change);
+                    change.PreviousACL = states.Find(change.Entity)?.Acl ?? string.Empty;
+                    states.Update(LatestState.Of(change));
                 }
 
                 states.Save();
@@ -195,25 +196,26 @@ namespace WinFIMLog
             return changes.ConvertAll(change => (FindingEventFactory.Registry(change), false));
         }
 
-        private void Retry(Func<int> write, string sink)
+        private bool TryStore<T>(List<T> changes, Func<List<T>, List<(EventContract Record, bool Error)>> store)
         {
-            Exception? last = null;
             for (var attempt = 1; attempt <= 3; attempt++)
             {
-                try { _ = write(); return; }
+                try
+                {
+                    _outbox.EnqueueBatch(() => store(changes));
+                    return true;
+                }
                 catch (Exception exception)
                 {
-                    last = exception;
-                    _health.SinkFailure(sink, exception.GetType().Name, attempt);
+                    _health.SinkFailure("LiteDBOutbox", exception.GetType().Name, attempt);
                     if (attempt < 3)
                     {
                         Thread.Sleep(TimeSpan.FromMilliseconds(100 * (1 << (attempt - 1))));
                     }
                 }
             }
-            throw new InvalidOperationException($"{sink} write failed after retries; batch was not acknowledged.", last);
-        }
 
-        private void Retry(Action write, string sink) => Retry(() => { write(); return 1; }, sink);
+            return false;
+        }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using WinFIMLog.Data;
 using WinFIMLog.Events;
 using WinFIMLog.FIM;
 
@@ -94,7 +95,7 @@ public sealed class FindingEventFactoryTests
         deleted.ObjectType = IO.FileSystem.ObjectType.Unknown;
         deleted.CurrentSizeBytes = null;
 
-        deleted.SetPrevious(previous);
+        deleted.SetPrevious(LatestState.Of(previous));
         var record = FindingEventFactory.FileSystem(deleted);
 
         Assert.AreEqual("File", record.Fields["ObjectType"]);

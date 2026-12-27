@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Security;
 using NUlid;
+using WinFIMLog.Data;
 using WinFIMLog.IO.Security;
 using static WinFIMLog.IO.FileSystem;
 
@@ -84,11 +85,11 @@ namespace WinFIMLog.FIM
         }
 
         /// <summary>Adds the state of the item just before this change.</summary>
-        internal void SetPrevious(FileSystemChange? previous)
+        internal void SetPrevious(LatestState? previous)
         {
-            PreviousHash = previous?.CurrentHash ?? string.Empty;
-            PreviousACL = previous?.ACLs ?? string.Empty;
-            PreviousSizeBytes = previous?.CurrentSizeBytes;
+            PreviousHash = previous?.Hash ?? string.Empty;
+            PreviousACL = previous?.Acl ?? string.Empty;
+            PreviousSizeBytes = previous?.SizeBytes;
             if (ChangeCategory == ChangeCategory.Deleted && previous is not null)
             {
                 // Basic watcher removal notifications carry only the name. Recover directory

@@ -56,6 +56,17 @@ public sealed class CursorlessSnapshotConvergenceTests
     }
 
     [TestMethod]
+    public void A_file_that_was_scanned_just_before_the_checks_still_counts_as_changing()
+    {
+        // The file changes only while the checks wait, so a check without a wait sees no change.
+        var version = 1;
+        var result = CursorlessSnapshotConvergence.Capture(() => [Member("busy", "0")], _ => [Member("busy", "1")],
+            path => Member(path, $"{version}"), () => version++);
+
+        CollectionAssert.AreEqual(new[] { "busy" }, result.StillChanging.ToArray());
+    }
+
+    [TestMethod]
     public void Overlapping_folders_give_one_member_per_item()
     {
         var result = Capture([Member("a", "1"), Member("A", "1")], [Member("a", "1"), Member("A", "1")],

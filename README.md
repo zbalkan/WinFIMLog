@@ -267,7 +267,7 @@ Findings, coverage gaps and health events wait in the database until they are wr
 
 ## Change journal
 
-NTFS can record every change of a drive in a change journal. After lost notifications and after a start of the service, WinFIMLog reads there which monitored files were created, deleted, renamed or moved in the meantime and are gone. They are reported as events 7776 and 7778 with the time of the change, but without process. Hash, size and permissions are given only as previous values, if WinFIMLog knew the file. A file that was already reported live shortly before the loss can be reported again.
+NTFS can record every change of a drive in a change journal. After lost notifications and after a start of the service, WinFIMLog reads there which monitored files were created, deleted, renamed or moved in the meantime and are gone. They are reported as events 7776 and 7778 with the time of the change, but without process. Hash, size and permissions are given only as previous values, if WinFIMLog knew the file and the local database is enabled. A file that was already reported live shortly before the loss can be reported again.
 
 A drive of Windows Server can be without a journal. WinFIMLog does not create one and reports this once as event 7771. Check a drive with `fsutil usn queryjournal C:`. To create one with 256 MB:
 

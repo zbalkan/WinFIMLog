@@ -21,7 +21,7 @@ namespace WinFIMLog.Snapshots
         /// <param name="captureFirst">The first scan. It can list items that the second one cannot see.</param>
         /// <param name="captureSecond">The second scan. It gets the items of the first one by identity.</param>
         /// <param name="observe">Observes one path, or returns null if nothing is there.</param>
-        /// <param name="wait">Waits between the checks.</param>
+        /// <param name="wait">Waits before each check.</param>
         internal static SnapshotObservation Capture(Func<IReadOnlyList<BaselineMember>> captureFirst,
             Func<IReadOnlyDictionary<string, BaselineMember>, IReadOnlyList<BaselineMember>> captureSecond, Func<string, BaselineMember?> observe, Action wait)
         {
@@ -34,11 +34,8 @@ namespace WinFIMLog.Snapshots
 
             for (var check = 1; check <= Rechecks && differing.Count > 0; check++)
             {
-                if (check > 1)
-                {
-                    wait();
-                }
-
+                // The second scan can have seen an item only a moment ago, so also wait before the first check.
+                wait();
                 foreach (var (identity, path) in differing.ToArray())
                 {
                     var current = observe(path);

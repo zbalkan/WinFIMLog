@@ -94,7 +94,10 @@ namespace WinFIMLog
                     // consumer first so monitors are stopped before the consumer drains buffers.
                     _ = services.AddHostedService<BufferConsumer>();
                     _ = services.AddHostedService<FileSystemEnrichmentWorker>();
+                    _ = services.AddSingleton<ChangeJournalReplay>();
                     _ = services.AddHostedService<JobOrchestrator>();
+                    // Stops before the monitors, so that nothing is missing between its last position and theirs.
+                    _ = services.AddHostedService(provider => provider.GetRequiredService<ChangeJournalReplay>());
                 });
     }
 }

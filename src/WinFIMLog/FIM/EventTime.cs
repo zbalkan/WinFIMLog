@@ -11,6 +11,9 @@ namespace WinFIMLog.FIM
         /// <summary>Windows notified WinFIMLog at this time, shortly after the change.</summary>
         internal const string Notification = "Notification";
 
+        /// <summary>NTFS recorded the time in its change journal. WinFIMLog read it later, after a gap.</summary>
+        internal const string Journal = "ChangeJournal";
+
         /// <summary>A baseline found the change at this time. The change itself can be much older.</summary>
         internal const string Detection = "Detection";
 

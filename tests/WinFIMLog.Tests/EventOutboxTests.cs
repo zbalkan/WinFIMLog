@@ -245,6 +245,7 @@ public sealed class EventOutboxTests
         public ILiteCollection<BaselineMember> BaselineMembers => inner.BaselineMembers;
         public ILiteCollection<BaselineMetadata> Baselines => inner.Baselines;
         public int CommitsToFail { get; set; }
+        public ILiteCollection<JournalPosition> JournalPositions => inner.JournalPositions;
         public ILiteCollection<EventOutboxRecord> EventOutbox => inner.EventOutbox;
         public ILiteCollection<FIM.FileSystemChange> FileSystemChanges => inner.FileSystemChanges;
         public ILiteCollection<ReconciliationResult> ReconciliationResults => inner.ReconciliationResults;

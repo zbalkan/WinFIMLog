@@ -27,7 +27,7 @@ public sealed class FileSystemMonitorJobTests
         var snapshots = new RecordingSnapshots();
         var settings = new Settings(new EffectiveSettings { ScopeHash = "scope", MonitoredPaths = [missing, existing] });
         var queue = new FileSystemCaptureQueue(settings, new HealthMetrics(), health);
-        using var monitor = new FileSystemMonitorJob(NullLogger.Instance, queue, health, settings, snapshots);
+        using var monitor = new FileSystemMonitorJob(NullLogger.Instance, queue, health, settings, snapshots, () => { });
         using var stop = new CancellationTokenSource();
         var running = monitor.RunAsync(stop.Token);
         try

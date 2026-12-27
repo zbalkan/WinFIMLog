@@ -53,11 +53,13 @@ namespace WinFIMLog.Data
             EventOutbox.EnsureIndex(x => x.DeliveredAt);
             EventOutbox.EnsureIndex(x => x.CreatedAt);
             EventOutbox.EnsureIndex(x => x.NextAttemptAt);
+            JournalPositions = _database.GetCollection<JournalPosition>("journalPositions");
         }
 
         public ILiteCollection<BaselineMember> BaselineMembers { get; }
         public ILiteCollection<BaselineMetadata> Baselines { get; }
         public ILiteCollection<EventOutboxRecord> EventOutbox { get; }
+        public ILiteCollection<JournalPosition> JournalPositions { get; }
         public ILiteCollection<FileSystemChange> FileSystemChanges { get; }
 
         public ILiteCollection<ReconciliationResult> ReconciliationResults { get; }

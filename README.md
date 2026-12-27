@@ -201,7 +201,7 @@ HKEY_CURRENT_USER\Keyboard Layout\Preload
 
 ## Event Logs
 
-All events are in `Applications and Services Logs > DeltaZulu-WinFIMLog-Monitor > Operational` and have named fields. All times are in UTC. For a live finding, `OccurredAt` is the time of the change, normally accurate to milliseconds. For a baseline finding it is the time of the detection, because the change itself happened at an unknown time before. `OccurredAtSource` tells them apart: `KernelEvent` or `Notification` for live findings, `Detection` for baseline findings.
+All events are in `Applications and Services Logs > DeltaZulu-WinFIMLog-Monitor > Operational` and have named fields. All times are in UTC. For a live finding, `OccurredAt` is the time of the change, normally accurate to milliseconds. For a baseline finding it is the time of the detection, because the change itself happened at an unknown time before. `OccurredAtSource` tells them apart: `KernelEvent` or `Notification` for live findings, `ChangeJournal` for files found in the [change journal](#change-journal), `Detection` for baseline findings.
 
 If that channel cannot be written, WinFIMLog reports the problem in the `Application` log with the source `.NET Runtime`, at most once per minute. Findings are kept until the channel works again.
 
@@ -252,7 +252,7 @@ Findings, coverage gaps and health events wait in the database until they are wr
 
 ## Limitations
 
-- What changed while the service was stopped is found by the next snapshot, including deleted items. Changes that were undone in the meantime are missed.
+- What changed while the service was stopped is found by the next snapshot, including deleted items. Files that were created and deleted in the meantime are found only with a [change journal](#change-journal). Other changes that were undone are missed.
 - A snapshot is not a copy of a single moment. An item that keeps changing is stored as last seen, so the next snapshot usually reports it as changed.
 - A file that another program holds exclusively has no hash.
 - A new item in a registry key that cannot be read is not found until access is possible again. New files in a folder that cannot be listed are found only on NTFS volumes, and sometimes one snapshot later.
@@ -261,9 +261,21 @@ Findings, coverage gaps and health events wait in the database until they are wr
 - `HKEY_CURRENT_USER` covers the users whose registry is loaded, normally those who are signed in.
 - A key behind a registry link must be configured by its real path. Only the links that belong to Windows are translated.
 - The process and user of a change are best effort. They can be missing, especially after the process has ended, and are not proof of who made it, because impersonation is not visible.
-- A change that is made and undone between two snapshots is missed if its notification is lost. Known losses are reported as event 7791.
+- A change that is made and undone between two snapshots is missed if its notification is lost. The [change journal](#change-journal) finds files that are gone, but not a file that was changed and restored. Known losses are reported as event 7791.
 - A local administrator can write forged events, or change the service and its database.
 - On a host with many monitored files, the first snapshot can take hours, because it gives way to other programs.
+
+## Change journal
+
+NTFS can record every change of a drive in a change journal. After lost notifications and after a start of the service, WinFIMLog reads there which monitored files were created, deleted, renamed or moved in the meantime and are gone. They are reported as events 7776 and 7778 with the time of the change, but without process. Hash, size and permissions are given only as previous values, if WinFIMLog knew the file and the local database is enabled. A file that was already reported live shortly before the loss can be reported again.
+
+A drive of Windows Server can be without a journal. WinFIMLog does not create one and reports this once as event 7771. Check a drive with `fsutil usn queryjournal C:`. To create one with 256 MB:
+
+```powershell
+fsutil usn createjournal m=0x10000000 a=0x1000000 C:
+```
+
+The older part of a full journal is overwritten. If a gap is longer than the journal, WinFIMLog reports a coverage gap.
 
 ## Signed baselines
 

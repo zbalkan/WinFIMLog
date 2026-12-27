@@ -14,6 +14,8 @@ namespace WinFIMLog.Jobs
         ILocalEventSink eventSink,
         ILogger<BaselineFindingPublisher> logger) : BackgroundService
     {
+        private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
+
         internal bool PublishPending()
         {
             var worked = false;
@@ -31,10 +33,10 @@ namespace WinFIMLog.Jobs
                     eventSink.Write(FindingEventFactory.Baseline(baseline, result));
                     repository.RecordDeliveryAttempt(result, true);
                 }
-                catch (Exception exception)
+                catch
                 {
                     repository.RecordDeliveryAttempt(result, false);
-                    logger.LogError(exception, "Baseline finding {FindingId} remains pending", result.Id);
+                    throw;
                 }
             }
             return worked;
@@ -44,10 +46,18 @@ namespace WinFIMLog.Jobs
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                if (!PublishPending())
+                var delay = RetryDelay;
+                try
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(500), stoppingToken);
+                    delay = PublishPending() ? TimeSpan.Zero : TimeSpan.FromMilliseconds(500);
                 }
+                catch (Exception exception)
+                {
+                    // An exception that leaves this method stops the whole service.
+                    logger.LogError(exception, "Baseline findings could not be read or updated and remain pending");
+                }
+
+                await Task.Delay(delay, stoppingToken);
             }
         }
     }

@@ -27,6 +27,7 @@ namespace WinFIMLog
             }
 
             using var host = CreateHostBuilder(args).Build();
+            FailureRecovery.Watch(host.Services);
             try
             {
                 host.Run();

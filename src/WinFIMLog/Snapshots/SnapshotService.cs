@@ -351,9 +351,19 @@ namespace WinFIMLog.Snapshots
                 }
 
                 state.Started(source);
-                var succeeded = source == BaselineSource.FileSystem
-                    ? await RunFileSystemSnapshot(cancellationToken)
-                    : await RunRegistrySnapshot(cancellationToken);
+                var succeeded = false;
+                try
+                {
+                    succeeded = source == BaselineSource.FileSystem
+                        ? await RunFileSystemSnapshot(cancellationToken)
+                        : await RunRegistrySnapshot(cancellationToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    // An exception that leaves this method stops the whole service.
+                    logger.LogError(exception, "The {Source} snapshot could not be started or marked as failed", source);
+                }
+
                 if (succeeded)
                 {
                     state.Succeeded(source);

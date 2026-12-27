@@ -85,12 +85,13 @@ namespace WinFIMLog.Snapshots
 
                 var observation = await Task.Run(() =>
                 {
-                    // The scan reads every monitored file at least twice. In background mode Windows
+                    // The scan reads every monitored file. In background mode Windows
                     // serves the disk requests of other programs first.
                     using var background = new BackgroundThreadMode();
                     return CursorlessSnapshotConvergence.Capture(
                         () => source.Capture(configuration.MonitoredPaths, ListVolume, cancellationToken),
-                        () => source.Capture(configuration.MonitoredPaths, cancellationToken),
+                        first => new FileSystemSnapshotSource(configuration.HashLimitMB, configuration.IsMonitoredPath) { Earlier = first }
+                            .Capture(configuration.MonitoredPaths, cancellationToken),
                         path => source.CaptureItem(path, cancellationToken),
                         () => cancellationToken.WaitHandle.WaitOne(RecheckInterval));
                 }, cancellationToken);

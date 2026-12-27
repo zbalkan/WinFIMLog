@@ -194,6 +194,38 @@ public sealed class FileSystemSnapshotSourceTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void The_second_scan_reads_only_files_that_changed_after_the_first()
+    {
+        var root = Directory.CreateTempSubdirectory("winfimlog-second-");
+        try
+        {
+            string[] files = [.. new[] { "same", "edited", "replaced" }.Select(name => Path.Combine(root.FullName, name))];
+            foreach (var file in files) File.WriteAllText(file, "old");
+            var first = new FileSystemSnapshotSource(1).Capture([root.FullName]).ToDictionary(x => x.Identity, StringComparer.OrdinalIgnoreCase);
+            // A real file cannot have this hash, so it shows which files were not read again.
+            foreach (var member in first.Values.Where(x => x.ContentHash is not null)) member.ContentHash = "first scan";
+
+            // Windows counts file times in steps of some milliseconds.
+            System.Threading.Thread.Sleep(50);
+            File.WriteAllText(files[1], "new");
+            // The change time also reveals a file with old times that takes the place of another.
+            var other = Path.Combine(root.FullName, "other");
+            File.WriteAllText(other, "new");
+            File.SetLastWriteTimeUtc(other, File.GetLastWriteTimeUtc(files[2]));
+            File.Move(other, files[2], overwrite: true);
+
+            var second = new FileSystemSnapshotSource(1) { Earlier = first }.Capture([root.FullName]).ToDictionary(x => x.Path);
+
+            Assert.AreEqual("first scan", second[files[0]].ContentHash);
+            var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("new"u8));
+            Assert.AreEqual(expected, second[files[1]].ContentHash);
+            Assert.AreEqual(expected, second[files[2]].ContentHash);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [TestMethod]
     public void Capture_RecordsSizeCapAsEvidenceRatherThanEmptyHash()
     {
         var root = Directory.CreateTempSubdirectory("winfimlog-snapshot-");

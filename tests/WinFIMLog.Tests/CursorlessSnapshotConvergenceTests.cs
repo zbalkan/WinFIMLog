@@ -66,7 +66,7 @@ public sealed class CursorlessSnapshotConvergenceTests
 
     private SnapshotObservation Capture(IReadOnlyList<BaselineMember> first, IReadOnlyList<BaselineMember> second,
         Func<string, BaselineMember?> observe) =>
-        CursorlessSnapshotConvergence.Capture(() => first, () => second, path =>
+        CursorlessSnapshotConvergence.Capture(() => first, _ => second, path =>
         {
             observed.Add(path);
             return observe(path);

@@ -19,14 +19,14 @@ namespace WinFIMLog.Snapshots
         /// compared like any other, so constant changes cannot hide it.
         /// </remarks>
         /// <param name="captureFirst">The first scan. It can list items that the second one cannot see.</param>
-        /// <param name="captureSecond">The second scan.</param>
+        /// <param name="captureSecond">The second scan. It gets the items of the first one by identity.</param>
         /// <param name="observe">Observes one path, or returns null if nothing is there.</param>
         /// <param name="wait">Waits between the checks.</param>
         internal static SnapshotObservation Capture(Func<IReadOnlyList<BaselineMember>> captureFirst,
-            Func<IReadOnlyList<BaselineMember>> captureSecond, Func<string, BaselineMember?> observe, Action wait)
+            Func<IReadOnlyDictionary<string, BaselineMember>, IReadOnlyList<BaselineMember>> captureSecond, Func<string, BaselineMember?> observe, Action wait)
         {
             var first = ByIdentity(captureFirst());
-            var latest = ByIdentity(captureSecond());
+            var latest = ByIdentity(captureSecond(first));
             var differing = first.Values.Concat(latest.Values)
                 .DistinctBy(x => x.Identity, StringComparer.OrdinalIgnoreCase)
                 .Where(x => !SameEvidence(first.GetValueOrDefault(x.Identity), latest.GetValueOrDefault(x.Identity)))

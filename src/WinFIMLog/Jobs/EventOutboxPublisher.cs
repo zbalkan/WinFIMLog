@@ -16,6 +16,9 @@ namespace WinFIMLog.Jobs
         IEventRecordWriter writer,
         ILogger<EventOutboxPublisher> logger) : BackgroundService
     {
+        // Windows drops events when too much is written at once. This happened with 42 MB, but not with 25 MB.
+        private const int LargestBatchBytes = 10 * 1024 * 1024;
+
         private static readonly TimeSpan DatabaseRetryDelay = TimeSpan.FromSeconds(5);
 
         internal bool PublishReady()
@@ -23,8 +26,14 @@ namespace WinFIMLog.Jobs
             var worked = false;
             var unconfirmed = new List<EventOutboxRecord>();
             var started = DateTimeOffset.UtcNow;
+            var bytes = 0;
             foreach (var item in outbox.Ready(DateTimeOffset.UtcNow))
             {
+                if (bytes >= LargestBatchBytes)
+                {
+                    break;
+                }
+
                 worked = true;
                 if (string.IsNullOrWhiteSpace(item.RecordType))
                 {
@@ -36,7 +45,7 @@ namespace WinFIMLog.Jobs
                 }
                 try
                 {
-                    writer.Write(item.ToEventContract(), item.Error);
+                    bytes += writer.Write(item.ToEventContract(), item.Error);
                     unconfirmed.Add(item);
                 }
                 catch (Exception exception)

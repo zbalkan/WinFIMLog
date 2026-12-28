@@ -15,11 +15,13 @@ namespace WinFIMLog.IO
 
         private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
 
-        public void Write(EventContract record, bool error = false)
+        public int Write(EventContract record, bool error = false)
         {
             EventIdCatalog.Validate(record.EventId, record.RecordType);
+            var values = EventSchemas.Values(record);
             channel.Write(record.EventId, checked((byte)record.SchemaVersion),
-                Level(EventIdCatalog.EntryType(record.EventId, error)), EventSchemas.Values(record));
+                Level(EventIdCatalog.EntryType(record.EventId, error)), values);
+            return values.Sum(value => value.Length) * sizeof(char);
         }
 
         /// <summary>Waits until the records can be read from the channel.</summary>

@@ -1,5 +1,6 @@
 name: Minimum Windows host release gate
 
+# The unit tests are not repeated here. Run this gate on a commit that has passed them.
 on:
   workflow_dispatch:
 
@@ -18,7 +19,6 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet test WinFIMLog.slnx --configuration Release
       - name: Publish and install
         shell: pwsh
         run: |

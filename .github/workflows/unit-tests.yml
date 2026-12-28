@@ -83,20 +83,6 @@ jobs:
         shell: pwsh
         run: ./scripts/check-markdown-links.ps1
 
-      - name: Publish supported mode
-        run: >-
-          dotnet publish src/WinFIMLog/WinFIMLog.csproj --configuration Release
-          --runtime win-x64 --self-contained true /p:PublishSingleFile=true
-          /p:PublishReadyToRun=true /p:PublishTrimmed=false /p:PublishAot=false
-          --output artifacts/win-x64
-
-      - name: Verify executable
-        shell: pwsh
-        run: |
-          if (-not (Test-Path artifacts/win-x64/WinFIMLog.exe)) { throw 'Published executable is missing.' }
-          $unexpected = @(Get-ChildItem artifacts/win-x64 -Recurse -File | Where-Object Extension -notin '.exe', '.dll', '.man', '.pdb')
-          if ($unexpected) { throw "The package contains unexpected files: $($unexpected.Name -join ', ')" }
-
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
@@ -105,9 +91,21 @@ jobs:
           path: TestResults/**/*.trx
           if-no-files-found: ignore
 
-  event-provider:
-    name: windows-latest event provider
+  service:
+    # The tests of one runner share the installed service, its event log and its settings, so they run
+    # one after another. Each group has a runner of its own.
+    name: windows-latest service, ${{ matrix.group }}
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: events
+            tests: event-provider-test, policy-template-test
+          - group: times and upgrade
+            tests: event-time-test, installer-in-use-test
+          - group: journal and settings
+            tests: change-journal-test, configuration-refresh-test
 
     steps:
       - name: Checkout
@@ -126,6 +124,8 @@ jobs:
           dotnet publish src/WinFIMLog/WinFIMLog.csproj -c Release -r win-x64 --self-contained true -o publish /p:PublishSingleFile=true /p:PublishReadyToRun=true
           if ($LASTEXITCODE) { throw "Publish failed: $LASTEXITCODE" }
           Get-ChildItem publish | Format-Table Name, Length
+          $unexpected = @(Get-ChildItem publish -Recurse -File | Where-Object Extension -notin '.exe', '.dll', '.man', '.pdb')
+          if ($unexpected) { throw "The package contains unexpected files: $($unexpected.Name -join ', ')" }
           ./publish/WinFIMLog.exe install --start
           if ($LASTEXITCODE) { throw "Install failed: $LASTEXITCODE" }
 
@@ -139,29 +139,16 @@ jobs:
             if ($LASTEXITCODE) { throw "$drive has no change journal." }
           }
 
-      - name: Test the installed provider
+      - name: Test
         shell: pwsh
-        run: ./scripts/event-provider-test.ps1
-
-      - name: Compare the policy template with the service
-        shell: pwsh
-        run: ./scripts/policy-template-test.ps1
-
-      - name: Test event times
-        shell: pwsh
-        run: ./scripts/event-time-test.ps1
-
-      - name: Test the configuration refresh
-        shell: pwsh
-        run: ./scripts/configuration-refresh-test.ps1
-
-      - name: Test the change journal
-        shell: pwsh
-        run: ./scripts/change-journal-test.ps1
-
-      - name: Upgrade and uninstall while files are in use
-        shell: pwsh
-        run: ./scripts/installer-in-use-test.ps1 -Executable ./publish/WinFIMLog.exe
+        run: |
+          foreach ($test in '${{ matrix.tests }}' -split ', ') {
+            Write-Host "== $test"
+            $arguments = if ($test -eq 'installer-in-use-test') { @{ Executable = './publish/WinFIMLog.exe' } } else { @{} }
+            $global:LASTEXITCODE = 0
+            & "./scripts/$test.ps1" @arguments
+            if ($LASTEXITCODE) { throw "$test failed: $LASTEXITCODE" }
+          }
 
       - name: Show service log
         if: failure()

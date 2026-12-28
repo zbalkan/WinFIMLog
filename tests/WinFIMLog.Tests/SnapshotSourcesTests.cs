@@ -70,14 +70,14 @@ public sealed class SnapshotSourcesTests
         Assert.IsTrue(await Snapshot(SnapshotSourceState.Unavailable, health));
         Assert.IsTrue(await Snapshot(SnapshotSourceState.Unavailable));
 
-        Assert.IsEmpty(repository.PendingResults());
+        Assert.IsEmpty(BaselineFindings.Of(context));
         Assert.HasCount(1, health.Scopes);
         Directory.Move(away, root.FullName);
         File.WriteAllText(changed, "after!");
         File.Delete(deleted);
         Assert.IsTrue(await Snapshot(SnapshotSourceState.Available));
         Assert.AreSequenceEqual([(ReconciliationChange.Changed, changed), (ReconciliationChange.Deleted, deleted)],
-            repository.PendingResults().Where(x => x.OldPath != root.FullName).Select(x => (x.Change, x.OldPath!)).Order());
+            BaselineFindings.Of(context).Where(x => x.OldPath != root.FullName).Select(x => (x.Change, x.OldPath!)).Order());
     }
 
     [TestMethod]
@@ -86,13 +86,13 @@ public sealed class SnapshotSourcesTests
         Assert.IsTrue(await Snapshot(SnapshotSourceState.Unavailable));
         File.WriteAllText(Path.Combine(root.FullName, "first.txt"), "first");
         Assert.IsTrue(await Snapshot(SnapshotSourceState.Available));
-        Assert.IsEmpty(repository.PendingResults());
+        Assert.IsEmpty(BaselineFindings.Of(context));
 
         var second = Path.Combine(root.FullName, "second.txt");
         File.WriteAllText(second, "second");
         Assert.IsTrue(await Snapshot(SnapshotSourceState.Available));
 
-        Assert.AreEqual(second, repository.PendingResults().Single(x => x.Change == ReconciliationChange.Created).NewPath);
+        Assert.AreEqual(second, BaselineFindings.Of(context).Single(x => x.Change == ReconciliationChange.Created).NewPath);
     }
 
     [TestMethod]
@@ -104,8 +104,8 @@ public sealed class SnapshotSourcesTests
 
         Assert.IsTrue(await Snapshot(SnapshotSourceState.Gone));
 
-        Assert.HasCount(2, repository.PendingResults());
-        Assert.IsTrue(repository.PendingResults().All(x => x.Change == ReconciliationChange.Deleted));
+        Assert.HasCount(2, BaselineFindings.Of(context));
+        Assert.IsTrue(BaselineFindings.Of(context).All(x => x.Change == ReconciliationChange.Deleted));
     }
 
     [TestMethod]
@@ -123,7 +123,7 @@ public sealed class SnapshotSourcesTests
             MonitoredKeys = [@"HKEY_LOCAL_MACHINE\SOFTWARE\Other"]
         }).RunFileSystemSnapshot(CancellationToken.None));
 
-        Assert.AreEqual(file, repository.PendingResults().Single().NewPath);
+        Assert.AreEqual(file, BaselineFindings.Of(context).Single().NewPath);
     }
 
     [TestMethod]
@@ -159,7 +159,7 @@ public sealed class SnapshotSourcesTests
 
         Assert.IsTrue(await service.RunFileSystemSnapshot(CancellationToken.None));
 
-        Assert.IsEmpty(repository.PendingResults());
+        Assert.IsEmpty(BaselineFindings.Of(context));
         Assert.IsTrue(repository.Members(LatestBaseline().Id).Any(x => x.Path == @"Q:\file.txt"));
     }
 
@@ -197,7 +197,7 @@ public sealed class SnapshotSourcesTests
             try
             {
                 Assert.IsTrue(await service.RunRegistrySnapshot(CancellationToken.None));
-                Assert.IsEmpty(repository.PendingResults(), "The keys of a new user are not changes.");
+                Assert.IsEmpty(BaselineFindings.Of(context), "The keys of a new user are not changes.");
             }
             finally
             {
@@ -206,7 +206,7 @@ public sealed class SnapshotSourcesTests
 
             Registry.SetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\" + name, "Autostart", "after");
             Assert.IsTrue(await service.RunRegistrySnapshot(CancellationToken.None));
-            Assert.AreEqual(@"HKEY_LOCAL_MACHINE\SOFTWARE\" + name + @"\Autostart", repository.PendingResults().Single().NewPath);
+            Assert.AreEqual(@"HKLM\SOFTWARE\" + name + @"\Autostart", BaselineFindings.Of(context).Single().NewPath);
 
             Run("reg.exe", "load", @"HKU\" + sid, hive);
             try
@@ -219,8 +219,8 @@ public sealed class SnapshotSourcesTests
                 Run("reg.exe", "unload", @"HKU\" + sid);
             }
 
-            Assert.HasCount(2, repository.PendingResults());
-            Assert.IsTrue(repository.PendingResults().Any(x => x.NewPath == @"HKEY_USERS\" + sid + @"\" + name + @"\Autostart" &&
+            Assert.HasCount(2, BaselineFindings.Of(context));
+            Assert.IsTrue(BaselineFindings.Of(context).Any(x => x.NewPath == @"HKU\" + sid + @"\" + name + @"\Autostart" &&
                 x.Change == ReconciliationChange.Changed));
         }
         finally

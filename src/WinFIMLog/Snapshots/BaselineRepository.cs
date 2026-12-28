@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WinFIMLog.Data;
+using WinFIMLog.Events;
 using WinFIMLog.Integrity;
 
 namespace WinFIMLog.Snapshots
@@ -65,23 +66,12 @@ namespace WinFIMLog.Snapshots
                 }
 
                 if (!context.ExecuteTransaction(() =>
-                    context.BaselineMembers.DeleteMany(x => x.BaselineId == baseline.Id)))
                 {
-                    throw new InvalidOperationException("Could not compact baseline members.");
-                }
-
-                if (context.ReconciliationResults.Exists(x => x.BaselineId == baseline.Id && x.DeliveredAt == null))
-                {
-                    continue;
-                }
-
-                if (!context.ExecuteTransaction(() =>
-                {
-                    context.ReconciliationResults.DeleteMany(x => x.BaselineId == baseline.Id);
+                    context.BaselineMembers.DeleteMany(x => x.BaselineId == baseline.Id);
                     context.Baselines.Delete(baseline.Id);
                 }))
                 {
-                    throw new InvalidOperationException("Could not compact baseline metadata.");
+                    throw new InvalidOperationException("Could not delete an old baseline.");
                 }
             }
         }
@@ -133,9 +123,6 @@ namespace WinFIMLog.Snapshots
         public IReadOnlyList<BaselineMember> Members(string baselineId) =>
                     context.BaselineMembers.Find(x => x.BaselineId == baselineId).ToList();
 
-        public IReadOnlyList<ReconciliationResult> PendingResults(int limit = 500) =>
-            context.ReconciliationResults.Query().Where(x => x.DeliveredAt == null).Limit(limit).ToList();
-
         /// <param name="firstSeen">Drives or registry hives whose items are new to the comparison and not findings.</param>
         public IReadOnlyList<ReconciliationResult> ReconcileAndComplete(BaselineMetadata baseline, IEnumerable<BaselineMember> members,
             IReadOnlySet<string>? firstSeen = null)
@@ -177,44 +164,23 @@ namespace WinFIMLog.Snapshots
                 }
             }
 
-            if (!context.ExecuteTransaction(() =>
+            // The findings are stored with the completion, because the next snapshot is compared with this one.
+            new EventOutboxRepository(context).EnqueueBatch(() =>
             {
-                foreach (var result in results)
-                {
-                    context.ReconciliationResults.Insert(result);
-                }
-
                 baseline.ItemCount = materialised.Count;
                 baseline.CompletedAt = DateTimeOffset.UtcNow;
                 baseline.Status = BaselineStatus.Complete;
                 context.Baselines.Update(baseline);
-            }))
-            {
-                throw new InvalidOperationException("The baseline completion transaction did not commit.");
-            }
+                return results.Select(result => (FindingEventFactory.Baseline(baseline, result), false));
+            });
 
             return results;
         }
 
-        public void RecordDeliveryAttempt(ReconciliationResult result, bool delivered)
-        {
-            result.DeliveryAttempts++;
-            if (delivered)
-            {
-                result.DeliveredAt = DateTimeOffset.UtcNow;
-            }
-
-            if (!context.ExecuteTransaction(() => context.ReconciliationResults.Update(result)))
-            {
-                throw new InvalidOperationException("Could not commit reconciliation delivery state.");
-            }
-        }
-
         private static ReconciliationResult Result(string baselineId, string identity, ReconciliationChange change, string? oldPath,
-            string? newPath, string previousId, DateTimeOffset when) => new()
+            string? newPath, DateTimeOffset when) => new()
             {
                 BaselineId = baselineId,
-                PreviousBaselineId = previousId,
                 Identity = identity,
                 Change = change,
                 OldPath = oldPath,
@@ -249,16 +215,16 @@ namespace WinFIMLog.Snapshots
                         continue;
                     }
 
-                    output.Add(Result(baselineId, pair.Key, ReconciliationChange.Created, null, pair.Value.Path, previous.Id, now));
+                    output.Add(Result(baselineId, pair.Key, ReconciliationChange.Created, null, pair.Value.Path, now));
                 }
                 else if (!string.Equals(old.Fingerprint, pair.Value.Fingerprint, StringComparison.Ordinal))
                 {
-                    output.Add(Result(baselineId, pair.Key, ReconciliationChange.Changed, old.Path, pair.Value.Path, previous.Id, now));
+                    output.Add(Result(baselineId, pair.Key, ReconciliationChange.Changed, old.Path, pair.Value.Path, now));
                 }
             }
             foreach (var pair in before.Where(x => !after.ContainsKey(x.Key)))
             {
-                output.Add(Result(baselineId, pair.Key, ReconciliationChange.Deleted, pair.Value.Path, null, previous.Id, now));
+                output.Add(Result(baselineId, pair.Key, ReconciliationChange.Deleted, pair.Value.Path, null, now));
             }
 
             return output;

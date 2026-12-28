@@ -24,7 +24,7 @@
                    isolation="Custom"
                    access="O:BAG:SYD:(A;;0x2;;;S-1-5-80-977063187-1178090165-2063590980-3507260357-1732922132)(A;;0xf0007;;;SY)(A;;0x1;;;BA)(A;;0x1;;;S-1-5-32-573)">
             <logging>
-              <maxSize>134217728</maxSize>
+              <maxSize>1073741824</maxSize>
             </logging>
           </channel>
         </channels>

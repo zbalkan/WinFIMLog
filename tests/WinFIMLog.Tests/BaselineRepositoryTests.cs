@@ -45,6 +45,23 @@ public sealed class BaselineRepositoryTests
         Assert.AreEqual(member.Fingerprint, repository.Members(baseline.Id).Single().Fingerprint);
     }
 
+    [TestMethod]
+    public void Loaded_members_with_the_same_permissions_share_one_text()
+    {
+        var baseline = repository.Begin(BaselineSource.FileSystem, "scope", "volume");
+        var members = new[] { Member("A", "one"), Member("B", "two") };
+        foreach (var member in members)
+        {
+            member.AclEvidence = "the same permissions";
+        }
+
+        repository.ReconcileAndComplete(baseline, members);
+
+        var loaded = repository.Members(baseline.Id);
+        Assert.AreEqual("the same permissions", loaded[0].AclEvidence);
+        Assert.AreSame(loaded[0].AclEvidence, loaded[1].AclEvidence);
+    }
+
     // Registry value names, stream names and account names can start or end with a space.
     [TestMethod]
     [DataRow(@"KEY\VALUE ", "acl", "stream")]

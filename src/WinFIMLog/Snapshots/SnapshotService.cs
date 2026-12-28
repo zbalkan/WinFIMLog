@@ -84,6 +84,7 @@ namespace WinFIMLog.Snapshots
                 {
                     var paths = MftFileList.TryRead(volume, roots, configuration.IsMonitoredPath, logger, cancellationToken);
                     fileTableRead |= paths is not null;
+                    ReleaseMemory();
                     return paths;
                 }
 
@@ -105,14 +106,15 @@ namespace WinFIMLog.Snapshots
                 BaselineMember? CaptureKnown(BaselineMember known, IReadOnlySet<string> _) =>
                     source.CaptureKnown(known.Path, configuration.MonitoredPaths, cancellationToken);
                 string[] sources = [.. configuration.MonitoredPaths.Select(SnapshotSources.Of).Distinct(StringComparer.OrdinalIgnoreCase)];
-                var (members, firstSeen) = AddUnlisted(baseline, observation.Members, sources, CaptureKnown);
+                var (members, previous, firstSeen) = AddUnlisted(baseline, observation.Members, sources, CaptureKnown);
                 if (tpmEnabled && !tpmIntegrity.TrySeal(baseline, members, out var tpmReason))
                 {
                     // The baseline is now compared with another one, which can have other items.
                     ApplyTpmFallback(baseline, configuration.ScopeHash, tpmReason);
-                    (members, firstSeen) = AddUnlisted(baseline, members, sources, CaptureKnown);
+                    (members, previous, firstSeen) = AddUnlisted(baseline, members, sources, CaptureKnown);
                 }
-                _ = repository.ReconcileAndComplete(baseline, members, firstSeen);
+                ReleaseMemory();
+                _ = repository.ReconcileAndComplete(baseline, members, previous, firstSeen);
                 logger.LogInformation("Completed filesystem baseline {BaselineId} with {ItemCount} members for ScopeHash {ScopeHash}",
                     baseline.Id, baseline.ItemCount, baseline.ScopeHash);
                 if (observation.StillChanging.Count > 0)
@@ -153,14 +155,14 @@ namespace WinFIMLog.Snapshots
                 BaselineMember? CaptureKnown(BaselineMember known, IReadOnlySet<string> earlier) => source.CaptureKnown(known,
                     path => earlier.Contains(RegistrySnapshotSource.Identity(path, SnapshotNodeType.RegistryKey)));
                 string[] sources = [.. resolvedRoots.Select(SnapshotSources.Of).Distinct(StringComparer.OrdinalIgnoreCase)];
-                var (members, firstSeen) = AddUnlisted(baseline,
+                var (members, previous, firstSeen) = AddUnlisted(baseline,
                     await Task.Run(() => source.CaptureResolved(resolvedRoots), cancellationToken), sources, CaptureKnown);
                 if (tpmEnabled && !tpmIntegrity.TrySeal(baseline, members, out var tpmReason))
                 {
                     ApplyTpmFallback(baseline, configuration.ScopeHash, tpmReason);
-                    (members, firstSeen) = AddUnlisted(baseline, members, sources, CaptureKnown);
+                    (members, previous, firstSeen) = AddUnlisted(baseline, members, sources, CaptureKnown);
                 }
-                _ = repository.ReconcileAndComplete(baseline, members, firstSeen);
+                _ = repository.ReconcileAndComplete(baseline, members, previous, firstSeen);
                 logger.LogInformation("Completed registry baseline {BaselineId} with {ItemCount} members for ScopeHash {ScopeHash}",
                     baseline.Id, baseline.ItemCount, baseline.ScopeHash);
                 repository.CompactAfterCompletion(baseline, retention.BaselineGenerations);
@@ -183,17 +185,16 @@ namespace WinFIMLog.Snapshots
         /// </remarks>
         /// <param name="sources">The drives or registry hives that this snapshot covers.</param>
         /// <param name="captureKnown">Captures an item, given all identities of the previous baseline.</param>
-        /// <returns>All members, and the sources that no earlier baseline contained.</returns>
-        private (IReadOnlyList<BaselineMember> Members, IReadOnlySet<string> FirstSeen) AddUnlisted(BaselineMetadata baseline,
-            IReadOnlyList<BaselineMember> listed, string[] sources, Func<BaselineMember, IReadOnlySet<string>, BaselineMember?> captureKnown)
+        /// <returns>All members, the previous baseline, and the sources that no earlier baseline contained.</returns>
+        private (IReadOnlyList<BaselineMember> Members, PreviousBaseline? Previous, IReadOnlySet<string> FirstSeen) AddUnlisted(
+            BaselineMetadata baseline, IReadOnlyList<BaselineMember> listed, string[] sources, Func<BaselineMember, IReadOnlySet<string>, BaselineMember?> captureKnown)
         {
             var states = new Dictionary<string, SnapshotSourceState>(StringComparer.OrdinalIgnoreCase);
             SnapshotSourceState State(string source) => states.TryGetValue(source, out var state) ? state : states[source] = StateOf(source);
             baseline.Sources = [.. sources.Where(x => State(x) == SnapshotSourceState.Available)];
 
-            var previous = repository.LatestComplete(baseline.Source, baseline.SourceIdentity,
-                baseline.SchemaVersion, baseline.Algorithm);
-            var earlier = previous is null ? [] : repository.Members(previous.Id);
+            var previous = repository.Previous(baseline);
+            var earlier = previous?.Members ?? [];
             var earlierIdentities = earlier.Select(x => x.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var listedIdentities = listed.Where(x => State(SnapshotSources.Of(x.Path)) != SnapshotSourceState.Unavailable)
                 .Select(x => x.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -223,7 +224,7 @@ namespace WinFIMLog.Snapshots
             }
 
             ReportKept(baseline, kept);
-            var known = previous?.Sources ?? sources;
+            var known = previous?.Baseline.Sources ?? sources;
             baseline.Sources = [.. baseline.Sources.Union(known.Where(x => State(x) == SnapshotSourceState.Unavailable && previous is not null),
                 StringComparer.OrdinalIgnoreCase)];
             var firstSeen = baseline.Sources.Except(known, StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -233,7 +234,7 @@ namespace WinFIMLog.Snapshots
                     baseline.Source, baseline.Id, string.Join("; ", firstSeen));
             }
 
-            return ([.. listed.Where(x => listedIdentities.Contains(x.Identity)), .. added], firstSeen);
+            return ([.. listed.Where(x => listedIdentities.Contains(x.Identity)), .. added], previous, firstSeen);
         }
 
         private void ReportKept(BaselineMetadata baseline, Dictionary<string, int> kept)
@@ -386,8 +387,20 @@ namespace WinFIMLog.Snapshots
                         $"ScanFailed;RetryAttempt={failures}", 0);
                     due = Moment.CounterNow + RetryDelay(failures);
                 }
+
+                // The snapshot method keeps its data until it has returned completely, which is after this
+                // code continues. An immediate release would find everything still in use.
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+                ReleaseMemory();
             }
         }
+
+        /// <summary>Returns unused memory to Windows.</summary>
+        /// <remarks>
+        /// Reading the file table and loading a baseline need hundreds of megabytes for a moment, and .NET
+        /// keeps them. This runs only between the steps of a snapshot, because it pauses the whole service briefly.
+        /// </remarks>
+        private static void ReleaseMemory() => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
 
         private sealed record SnapshotRequest(string Reason, string? AffectedScope);
     }

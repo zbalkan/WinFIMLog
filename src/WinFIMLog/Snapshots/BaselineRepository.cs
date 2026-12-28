@@ -120,12 +120,41 @@ namespace WinFIMLog.Snapshots
             }
         }
 
-        public IReadOnlyList<BaselineMember> Members(string baselineId) =>
-                    context.BaselineMembers.Find(x => x.BaselineId == baselineId).ToList();
+        public IReadOnlyList<BaselineMember> Members(string baselineId)
+        {
+            var permissions = new SharedTexts();
+            var members = new List<BaselineMember>();
+            foreach (var member in context.BaselineMembers.Find(x => x.BaselineId == baselineId))
+            {
+                member.AclEvidence = permissions.Share(member.AclEvidence);
+                members.Add(member);
+            }
 
+            return members;
+        }
+
+        /// <summary>Loads and verifies the baseline that a new one is compared with, or returns null if there is none.</summary>
+        public PreviousBaseline? Previous(BaselineMetadata baseline)
+        {
+            var previous = LatestComplete(baseline.Source, baseline.SourceIdentity, baseline.SchemaVersion, baseline.Algorithm);
+            if (previous is null)
+            {
+                return null;
+            }
+
+            var members = Members(previous.Id);
+            if (integrity is not null && !integrity.TryVerify(previous, members, out var reason))
+            {
+                throw new InvalidOperationException($"The prior baseline {previous.Id} failed TPM integrity verification: {reason}");
+            }
+
+            return new PreviousBaseline(previous, members);
+        }
+
+        /// <param name="previous">The result of <see cref="Previous"/>. A large baseline should be loaded only once.</param>
         /// <param name="firstSeen">Drives or registry hives whose items are new to the comparison and not findings.</param>
         public IReadOnlyList<ReconciliationResult> ReconcileAndComplete(BaselineMetadata baseline, IEnumerable<BaselineMember> members,
-            IReadOnlySet<string>? firstSeen = null)
+            PreviousBaseline? previous, IReadOnlySet<string>? firstSeen = null)
         {
             if (baseline.Status != BaselineStatus.Building)
             {
@@ -133,13 +162,11 @@ namespace WinFIMLog.Snapshots
             }
 
             var materialised = members.ToList();
-            if (materialised.GroupBy(x => x.Identity, StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1))
+            if (materialised.DistinctBy(x => x.Identity, StringComparer.OrdinalIgnoreCase).Count() != materialised.Count)
             {
                 throw new InvalidOperationException("A baseline cannot contain duplicate identities.");
             }
 
-            var previous = LatestComplete(baseline.Source, baseline.SourceIdentity,
-                baseline.SchemaVersion, baseline.Algorithm);
             var results = Diff(baseline.Id, previous, materialised, firstSeen);
             baseline.Status = BaselineStatus.Reconciling;
             if (!context.ExecuteTransaction(() => context.Baselines.Update(baseline)))
@@ -188,7 +215,7 @@ namespace WinFIMLog.Snapshots
                 DetectedAt = when
             };
 
-        private List<ReconciliationResult> Diff(string baselineId, BaselineMetadata? previous, List<BaselineMember> current,
+        private static List<ReconciliationResult> Diff(string baselineId, PreviousBaseline? previous, List<BaselineMember> current,
             IReadOnlySet<string>? firstSeen)
         {
             if (previous is null)
@@ -196,13 +223,7 @@ namespace WinFIMLog.Snapshots
                 return [];
             }
 
-            var priorMembers = Members(previous.Id);
-            if (integrity is not null && !integrity.TryVerify(previous, priorMembers, out var integrityReason))
-            {
-                throw new InvalidOperationException($"The prior baseline {previous.Id} failed TPM integrity verification: {integrityReason}");
-            }
-
-            var before = priorMembers.ToDictionary(x => x.Identity, StringComparer.OrdinalIgnoreCase);
+            var before = previous.Members.ToDictionary(x => x.Identity, StringComparer.OrdinalIgnoreCase);
             var after = current.ToDictionary(x => x.Identity, StringComparer.OrdinalIgnoreCase);
             var now = DateTimeOffset.UtcNow;
             var output = new List<ReconciliationResult>();
@@ -245,4 +266,7 @@ namespace WinFIMLog.Snapshots
             }
         }
     }
+
+    /// <summary>The baseline that a new one is compared with.</summary>
+    public sealed record PreviousBaseline(BaselineMetadata Baseline, IReadOnlyList<BaselineMember> Members);
 }

@@ -16,68 +16,43 @@ namespace WinFIMLog.Events
 
         public EventOutboxRepository(ILiteDbContext context) => this.context = context;
 
-        /// <summary>Time of the newest record, including those already delivered.</summary>
+        /// <summary>Time of the newest record, including the last delivered one.</summary>
         public DateTimeOffset? Newest => context.EventOutbox.Query()
-            .OrderByDescending(x => x.CreatedAt).FirstOrDefault()?.CreatedAt;
+            .OrderByDescending(x => x.CreatedAt).FirstOrDefault()?.CreatedAt is { } waiting
+                ? waiting
+                : context.LastDeliveries.FindById(1)?.CreatedAt;
 
         public DateTimeOffset? OldestPending => context.EventOutbox.Query()
-            .Where(x => x.DeliveredAt == null).OrderBy(x => x.CreatedAt).FirstOrDefault()?.CreatedAt;
+            .OrderBy(x => x.CreatedAt).FirstOrDefault()?.CreatedAt;
 
-        public long PendingCount => context.EventOutbox.Count(x => x.DeliveredAt == null);
+        public long PendingCount => context.EventOutbox.Count();
 
-        public int DeleteDeliveredBefore(DateTimeOffset cutoff)
-        {
-            var deleted = 0;
-            if (!context.ExecuteTransaction(() => deleted =
-                context.EventOutbox.DeleteMany(x => x.DeliveredAt != null && x.DeliveredAt < cutoff)))
-            {
-                throw new InvalidOperationException("Could not commit Event Log outbox retention.");
-            }
-
-            return deleted;
-        }
-
+        /// <summary>Deletes events that are in the Event Log.</summary>
         /// <remarks>
         /// Every transaction opens the database file, writes it to disk and closes it. One transaction
         /// for all items is therefore much faster than one for each.
         /// </remarks>
         public void Delivered(IReadOnlyList<EventOutboxRecord> items)
         {
-            foreach (var item in items)
+            if (!context.ExecuteTransaction(() =>
             {
-                item.DeliveryAttempts++;
-                item.DeliveredAt = DateTimeOffset.UtcNow;
-                item.LastError = null;
-            }
-
-            try
-            {
-                if (!context.ExecuteTransaction(() => context.EventOutbox.Update(items)))
-                {
-                    throw new InvalidOperationException("Could not commit Event Log delivery acknowledgement.");
-                }
-            }
-            catch
-            {
-                // The records are still pending in the database. Saving them as failed must not mark them delivered.
                 foreach (var item in items)
                 {
-                    item.DeliveryAttempts--;
-                    item.DeliveredAt = null;
+                    context.EventOutbox.Delete(item.Id);
                 }
 
-                throw;
+                context.LastDeliveries.Upsert(new LastDelivery { CreatedAt = items.Max(item => item.CreatedAt) });
+            }))
+            {
+                throw new InvalidOperationException("Could not commit Event Log delivery acknowledgement.");
             }
         }
 
-        public void DiscardInvalid(EventOutboxRecord item, string reason)
+        public void Discard(EventOutboxRecord item)
         {
-            item.DeliveryAttempts++;
-            item.DeliveredAt = DateTimeOffset.UtcNow;
-            item.LastError = reason;
-            if (!context.ExecuteTransaction(() => context.EventOutbox.Update(item)))
+            if (!context.ExecuteTransaction(() => context.EventOutbox.Delete(item.Id)))
             {
-                throw new InvalidOperationException("Could not commit invalid Event Log outbox record state.");
+                throw new InvalidOperationException("Could not delete an invalid Event Log outbox record.");
             }
         }
 
@@ -128,6 +103,8 @@ namespace WinFIMLog.Events
         }
 
         /// <remarks>
+        /// The database walks the index of CreatedAt and stops at the limit. An index of another field in the
+        /// condition would make it read and sort all waiting records for each batch.
         /// The next attempt must survive a restart, so it is a time of the system clock. If that clock is
         /// set back, it lies further ahead than any delay. The record is then due, not stuck.
         /// </remarks>
@@ -135,7 +112,7 @@ namespace WinFIMLog.Events
         {
             var latest = now.AddSeconds(LongestDelaySeconds);
             return context.EventOutbox.Query()
-                .Where(x => x.DeliveredAt == null && (x.NextAttemptAt <= now || x.NextAttemptAt > latest))
+                .Where(x => x.NextAttemptAt <= now || x.NextAttemptAt > latest)
                 .OrderBy(x => x.CreatedAt).Limit(limit).ToList();
         }
     }

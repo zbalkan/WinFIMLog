@@ -53,10 +53,7 @@ public sealed class EventOutboxTests
 
         Assert.IsTrue(publisher.PublishReady());
 
-        var discarded = context.EventOutbox.FindById(new BsonValue("empty"));
-        Assert.IsNotNull(discarded.DeliveredAt);
-        Assert.AreEqual(1, discarded.DeliveryAttempts);
-        Assert.AreEqual("EmptyRecordType", discarded.LastError);
+        Assert.AreEqual(0L, outbox.PendingCount);
         Assert.AreSequenceEqual([LogLevel.Warning], logger.Levels);
         Assert.IsFalse(publisher.PublishReady());
     }
@@ -70,14 +67,12 @@ public sealed class EventOutboxTests
 
         Assert.IsTrue(publisher.PublishReady());
         var pending = context.EventOutbox.FindById(new BsonValue("stable"));
-        Assert.IsNull(pending.DeliveredAt);
         Assert.AreEqual(1, pending.DeliveryAttempts);
         pending.NextAttemptAt = DateTimeOffset.MinValue;
         context.EventOutbox.Update(pending);
 
         Assert.IsTrue(publisher.PublishReady());
-        var delivered = context.EventOutbox.FindById(new BsonValue("stable"));
-        Assert.IsNotNull(delivered.DeliveredAt);
+        Assert.AreEqual(0L, outbox.PendingCount);
         Assert.AreSequenceEqual(["stable", "stable"], writer.RecordIds);
     }
 
@@ -98,7 +93,6 @@ public sealed class EventOutboxTests
         Assert.HasCount(2, records);
         foreach (var record in records)
         {
-            Assert.IsNull(record.DeliveredAt);
             Assert.AreEqual(1, record.DeliveryAttempts);
             Assert.AreEqual(nameof(InvalidOperationException), record.LastError);
             Assert.IsTrue(record.NextAttemptAt > before.AddMilliseconds(900));
@@ -242,17 +236,36 @@ public sealed class EventOutboxTests
     }
 
     [TestMethod]
-    public void Retention_never_deletes_pending_records()
+    public void A_delivered_event_leaves_only_its_time()
     {
-        outbox.Enqueue(Record("pending"));
-        outbox.Enqueue(Record("delivered"));
-        var delivered = context.EventOutbox.FindById(new BsonValue("delivered"));
-        delivered.DeliveredAt = DateTimeOffset.UtcNow.AddDays(-30);
-        context.EventOutbox.Update(delivered);
+        outbox.Enqueue(Record("event"));
+        var created = outbox.Newest;
 
-        Assert.AreEqual(1, outbox.DeleteDeliveredBefore(DateTimeOffset.UtcNow.AddDays(-7)));
-        Assert.IsNotNull(context.EventOutbox.FindById(new BsonValue("pending")));
-        Assert.IsNull(context.EventOutbox.FindById(new BsonValue("delivered")));
+        Assert.IsTrue(new EventOutboxPublisher(outbox, new AcceptingWriter(), NullLogger<EventOutboxPublisher>.Instance).PublishReady());
+
+        Assert.AreEqual(0, context.EventOutbox.Count());
+        Assert.IsNotNull(created);
+        // The check of the clock at the next start needs it.
+        Assert.AreEqual(created, outbox.Newest);
+    }
+
+    [TestMethod]
+    public void Reading_a_batch_does_not_take_longer_with_a_larger_backlog()
+    {
+        outbox.EnqueueBatch(() => Enumerable.Range(0, 100).Select(index => (Record($"first {index}"), false)));
+        var small = AllocatedByReady();
+        outbox.EnqueueBatch(() => Enumerable.Range(0, 5000).Select(index => (Record($"later {index}"), false)));
+
+        // Reading all waiting events for each batch took more than a second with 150,000 of them.
+        Assert.IsLessThan(3 * small, AllocatedByReady());
+
+        // The allocated memory shows the amount of work and, unlike the time, is the same on each run.
+        long AllocatedByReady()
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.HasCount(10, outbox.Ready(DateTimeOffset.UtcNow, 10));
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     private static EventContract Record(string id) => EventContract.Create(7777, "FileSystemFinding", id,
@@ -288,6 +301,7 @@ public sealed class EventOutboxTests
         public int CommitsToSucceed { get; set; }
         public ILiteCollection<JournalPosition> JournalPositions => inner.JournalPositions;
         public ILiteCollection<EventOutboxRecord> EventOutbox => inner.EventOutbox;
+        public ILiteCollection<LastDelivery> LastDeliveries => inner.LastDeliveries;
         public ILiteCollection<LatestState> FileStates => inner.FileStates;
         public ILiteCollection<LatestState> RegistryStates => inner.RegistryStates;
 

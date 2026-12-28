@@ -77,7 +77,6 @@ namespace WinFIMLog
                     _ = services.AddSingleton<ILocalEventSink>(provider => provider.GetRequiredService<DurableEventOutboxSink>());
                     // Registered first so the durable publisher stops after every producer.
                     _ = services.AddHostedService<EventOutboxPublisher>();
-                    _ = services.AddHostedService<StorageMaintenanceService>();
                     _ = services.AddSingleton<FileSystemCaptureQueue>();
                     _ = services.AddSingleton<ITpmBaselineIntegrity, TpmBaselineIntegrity>();
                     _ = services.AddSingleton<BaselineRepository>();

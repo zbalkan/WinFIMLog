@@ -220,7 +220,6 @@ public sealed class EventProviderTests
             Assert.IsTrue(publisher.PublishReady());
 
             var pending = context.EventOutbox.FindById(new BsonValue("registry"));
-            Assert.IsNull(pending.DeliveredAt);
             Assert.AreEqual(1, pending.DeliveryAttempts);
 
             channel.Discards = false;
@@ -228,7 +227,7 @@ public sealed class EventProviderTests
             context.EventOutbox.Update(pending);
             Assert.IsTrue(publisher.PublishReady());
 
-            Assert.IsNotNull(context.EventOutbox.FindById(new BsonValue("registry")).DeliveredAt);
+            Assert.AreEqual(0L, outbox.PendingCount);
         }
         finally
         {

@@ -10,9 +10,11 @@ using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.Data;
 using WinFIMLog.Events;
+using WinFIMLog.Health;
 using WinFIMLog.IO;
 using WinFIMLog.Jobs;
 using WinFIMLog.Snapshots;
+using WinFIMLog.Utils;
 
 namespace WinFIMLog.Tests;
 
@@ -264,6 +266,25 @@ public sealed class EventOutboxTests
     }
 
     [TestMethod]
+    public void A_clock_that_was_set_back_is_reported_by_one_start_only()
+    {
+        var zone = new TimeZoneState("UTC", 0);
+        var now = Moment.Now;
+        context.EventOutbox.Insert(new EventOutboxRecord { Id = "ahead", RecordType = "Finding", CreatedAt = now.Utc.AddHours(1) });
+        outbox.Delivered(context.EventOutbox.FindAll().ToList());
+        var health = new ClockRecorder();
+
+        new ClockMonitor(health, outbox, NullLogger<ClockMonitor>.Instance).CompareWithRecords(now, zone);
+        new ClockMonitor(health, outbox, NullLogger<ClockMonitor>.Instance).CompareWithRecords(now, zone);
+        Assert.HasCount(1, health.Changes);
+
+        // Newer events and another change of the clock.
+        context.EventOutbox.Insert(new EventOutboxRecord { Id = "further", RecordType = "Finding", CreatedAt = now.Utc.AddHours(2) });
+        new ClockMonitor(health, outbox, NullLogger<ClockMonitor>.Instance).CompareWithRecords(now, zone);
+        Assert.HasCount(2, health.Changes);
+    }
+
+    [TestMethod]
     public void Delivery_leaves_the_events_that_still_wait()
     {
         outbox.Enqueue(Record("waiting"));
@@ -327,7 +348,7 @@ public sealed class EventOutboxTests
         public int CommitsToSucceed { get; set; }
         public ILiteCollection<JournalPosition> JournalPositions => inner.JournalPositions;
         public ILiteCollection<EventOutboxRecord> EventOutbox => inner.EventOutbox;
-        public ILiteCollection<LastDelivery> LastDeliveries => inner.LastDeliveries;
+        public ILiteCollection<OutboxTimes> OutboxTimes => inner.OutboxTimes;
         public ILiteCollection<LatestState> FileStates => inner.FileStates;
         public ILiteCollection<LatestState> RegistryStates => inner.RegistryStates;
 
@@ -362,6 +383,19 @@ public sealed class EventOutboxTests
         }
 
         public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince) => recordIds.ToHashSet();
+    }
+
+    private sealed class ClockRecorder : IHealthReporter
+    {
+        internal List<ClockChange> Changes { get; } = [];
+
+        public void ClockChanged(ClockChange change) => Changes.Add(change);
+
+        public void CoverageGap(string source, string scope, string reason, long lostCount = 1) => throw new NotSupportedException();
+
+        public void SinkFailure(string sink, string reason, int attempt) => throw new NotSupportedException();
+
+        public void SourceRecovered(string source, string scope, string action) => throw new NotSupportedException();
     }
 
     private sealed class RecordingLogger<T> : ILogger<T>

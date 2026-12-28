@@ -19,7 +19,10 @@ namespace WinFIMLog.Events
         /// <summary>The latest time of any record, waiting or delivered. It can be ahead of a clock that was set back.</summary>
         public DateTimeOffset? Newest => Later(
             context.EventOutbox.Query().OrderByDescending(x => x.CreatedAt).FirstOrDefault()?.CreatedAt,
-            context.LastDeliveries.FindById(1)?.CreatedAt);
+            Times.Delivered);
+
+        /// <summary>The value of <see cref="Newest"/> for which a clock that was set back has been reported.</summary>
+        public DateTimeOffset? ReportedNewest => Times.Reported;
 
         public DateTimeOffset? OldestPending => context.EventOutbox.Query()
             .OrderBy(x => x.CreatedAt).FirstOrDefault()?.CreatedAt;
@@ -40,16 +43,21 @@ namespace WinFIMLog.Events
                     context.EventOutbox.Delete(item.Id);
                 }
 
-                var latest = items.Max(item => item.CreatedAt);
-                context.LastDeliveries.Upsert(new LastDelivery
-                {
-                    CreatedAt = Later(latest, context.LastDeliveries.FindById(1)?.CreatedAt) ?? latest
-                });
+                var times = Times;
+                times.Delivered = Later(items.Max(item => item.CreatedAt), times.Delivered);
+                context.OutboxTimes.Upsert(times);
             }))
             {
                 throw new InvalidOperationException("Could not commit Event Log delivery acknowledgement.");
             }
         }
+
+        public void MarkNewestReported(DateTimeOffset? newest) => context.ExecuteTransaction(() =>
+        {
+            var times = Times;
+            times.Reported = newest;
+            context.OutboxTimes.Upsert(times);
+        });
 
         /// <summary>Deletes an event that cannot be written.</summary>
         public void Discard(EventOutboxRecord item) => Delivered([item]);
@@ -113,6 +121,8 @@ namespace WinFIMLog.Events
                 .Where(x => x.NextAttemptAt <= now || x.NextAttemptAt > latest)
                 .OrderBy(x => x.CreatedAt).Limit(limit).ToList();
         }
+
+        private OutboxTimes Times => context.OutboxTimes.FindById(1) ?? new OutboxTimes();
 
         private static DateTimeOffset? Later(DateTimeOffset? one, DateTimeOffset? other) =>
             other is null || one > other ? one : other;

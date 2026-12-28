@@ -43,7 +43,7 @@ namespace WinFIMLog.Data
             BaselineMembers.EnsureIndex(x => x.BaselineId);
             EventOutbox = _database.GetCollection<EventOutboxRecord>("eventOutbox");
             EventOutbox.EnsureIndex(x => x.CreatedAt);
-            LastDeliveries = _database.GetCollection<LastDelivery>("lastDeliveries");
+            OutboxTimes = _database.GetCollection<OutboxTimes>("outboxTimes");
             JournalPositions = _database.GetCollection<JournalPosition>("journalPositions");
         }
 
@@ -51,7 +51,7 @@ namespace WinFIMLog.Data
         public ILiteCollection<BaselineMetadata> Baselines { get; }
         public ILiteCollection<EventOutboxRecord> EventOutbox { get; }
         public ILiteCollection<JournalPosition> JournalPositions { get; }
-        public ILiteCollection<LastDelivery> LastDeliveries { get; }
+        public ILiteCollection<OutboxTimes> OutboxTimes { get; }
         public ILiteCollection<LatestState> FileStates { get; }
 
         public ILiteCollection<LatestState> RegistryStates { get; }

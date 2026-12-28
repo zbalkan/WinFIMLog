@@ -11,7 +11,7 @@ namespace WinFIMLog.Data
         ILiteCollection<BaselineMetadata> Baselines { get; }
         ILiteCollection<EventOutboxRecord> EventOutbox { get; }
         ILiteCollection<JournalPosition> JournalPositions { get; }
-        ILiteCollection<LastDelivery> LastDeliveries { get; }
+        ILiteCollection<OutboxTimes> OutboxTimes { get; }
         ILiteCollection<LatestState> FileStates { get; }
 
         ILiteCollection<LatestState> RegistryStates { get; }

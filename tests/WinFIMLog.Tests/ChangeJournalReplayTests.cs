@@ -19,6 +19,7 @@ namespace WinFIMLog.Tests;
 public sealed class ChangeJournalReplayTests
 {
     private readonly string databasePath = Path.Combine(Path.GetTempPath(), $"winfimlog-journal-{Guid.NewGuid():N}.db");
+    private readonly HealthMetrics capture = new();
     private readonly List<string> gaps = [];
     private readonly ChangeBuffer<FileSystemChange> output = new();
     private LiteDbContext context = null!;
@@ -142,6 +143,22 @@ public sealed class ChangeJournalReplayTests
     }
 
     [TestMethod]
+    public async Task A_change_that_was_not_stored_before_a_crash_is_found_again()
+    {
+        var replay = await Running();
+        var file = Write(root, "temporary.exe");
+        File.Delete(file);
+        capture.Admitted(TimeSpan.FromSeconds(1));
+
+        // A large file can keep the queue waiting for longer than the interval.
+        await replay.UpdateAsync();
+        await replay.UpdateAsync();
+        await replay.UpdateAsync();
+
+        Assert.AreSequenceEqual([$"Created {file}", $"Deleted {file}"], (await AfterGap(Replay())).Select(Text));
+    }
+
+    [TestMethod]
     [DataRow(1, "JournalRecreated")]
     [DataRow(0, "JournalOverwritten")]
     public async Task A_position_that_the_journal_no_longer_has_is_a_coverage_gap(int otherJournal, string reason)
@@ -180,7 +197,7 @@ public sealed class ChangeJournalReplayTests
             ScopeHash = "scope",
             MonitoredPaths = [root],
             ExcludedExtensionsPattern = new(@"\.log$")
-        }), context, output, new Health(gaps), NullLogger<ChangeJournalReplay>.Instance);
+        }), context, output, capture, new Health(gaps), NullLogger<ChangeJournalReplay>.Instance);
 
     /// <summary>Returns a replay whose last safe position is the present.</summary>
     private async Task<ChangeJournalReplay> Running()
@@ -191,7 +208,7 @@ public sealed class ChangeJournalReplayTests
         return replay;
     }
 
-    private List<FileSystemChange> Take() => [.. output.Take(output.Count())];
+    private List<FileSystemChange> Take() => output.Peek(output.Count());
 
     private sealed class Health(List<string> gaps) : IHealthReporter
     {

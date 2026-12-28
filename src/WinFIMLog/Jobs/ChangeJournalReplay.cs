@@ -30,6 +30,7 @@ namespace WinFIMLog.Jobs
         private const int MaximumEntries = 1_000_000;
 
         private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
+        private readonly HealthMetrics _capture;
         private readonly ILiteDbContext _context;
         private readonly IHealthReporter _health;
         private readonly ILogger<ChangeJournalReplay> _logger;
@@ -41,11 +42,12 @@ namespace WinFIMLog.Jobs
         private int _requested;
 
         public ChangeJournalReplay(Settings settings, ILiteDbContext context, IBuffer<FileSystemChange> output,
-            IHealthReporter health, ILogger<ChangeJournalReplay> logger)
+            HealthMetrics capture, IHealthReporter health, ILogger<ChangeJournalReplay> logger)
         {
             _settings = settings;
             _context = context;
             _output = output;
+            _capture = capture;
             _health = health;
             _logger = logger;
         }
@@ -121,8 +123,8 @@ namespace WinFIMLog.Jobs
             _withoutJournal.Remove(drive);
             var state = _states.GetValueOrDefault(drive) ?? Load(drive) ?? new State(range.JournalId, range.Next, range.Next);
 
-            // Events of an earlier replay must be in the database before its start is given up.
-            if (_output.Count() == 0)
+            // After a crash, the journal is the only trace of a change that was not stored.
+            if (EverythingIsStored())
             {
                 Save(drive, state);
             }
@@ -137,11 +139,14 @@ namespace WinFIMLog.Jobs
             var complete = missed || stopping || state.JournalId != range.JournalId;
             state = new State(range.JournalId, complete ? end : Math.Min(state.Latest, end), end);
             _states[drive] = state;
-            if (stopping && !missed && _output.Count() == 0)
+            if (stopping && !missed && EverythingIsStored())
             {
                 Save(drive, state);
             }
         }
+
+        // A notification leaves the capture queue only after its change is in the buffer, so the order matters.
+        private bool EverythingIsStored() => _capture.QueueDepth == 0 && _output.Count() == 0;
 
         private async Task<long?> ReplayAsync(string drive, ChangeJournal journal, JournalRange range, State state)
         {

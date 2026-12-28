@@ -344,7 +344,7 @@ public sealed class LatestStateProjectionTests
             Assert.Throws<InvalidOperationException>(() =>
                 Consumer(buffer, new ChangeBuffer<RegistryChange>(), broken, new QuietHealth()).ProcessChanges());
 
-            CollectionAssert.AreEqual(new[] { "one", "two" }, buffer.Take(10).ConvertAll(x => x.Id));
+            CollectionAssert.AreEqual(new[] { "one", "two" }, buffer.Peek(10).ConvertAll(x => x.Id));
         }
         finally
         {

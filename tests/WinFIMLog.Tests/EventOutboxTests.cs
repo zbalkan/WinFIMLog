@@ -216,6 +216,18 @@ public sealed class EventOutboxTests
     }
 
     [TestMethod]
+    public void A_backlog_does_not_wait_for_the_event_log_after_every_few_events()
+    {
+        outbox.EnqueueBatch(() => Enumerable.Range(0, 1000).Select(index => (Record($"{index}"), false)));
+        var writer = new CountingWriter();
+
+        Assert.IsTrue(new EventOutboxPublisher(outbox, writer, NullLogger<EventOutboxPublisher>.Instance).PublishReady());
+
+        Assert.AreEqual(0L, outbox.PendingCount);
+        Assert.AreEqual(1, writer.Confirmations);
+    }
+
+    [TestMethod]
     public void Retention_never_deletes_pending_records()
     {
         outbox.Enqueue(Record("pending"));
@@ -231,6 +243,20 @@ public sealed class EventOutboxTests
 
     private static EventContract Record(string id) => EventContract.Create(7777, "FileSystemFinding", id,
         "scope", new Dictionary<string, object?> { ["TargetFilename"] = "C:\\evidence.txt" });
+
+    private sealed class CountingWriter : IEventRecordWriter
+    {
+        internal int Confirmations { get; private set; }
+
+        public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince)
+        {
+            Confirmations++;
+            return recordIds.ToHashSet();
+        }
+
+        public void Write(EventContract record, bool error = false)
+        { }
+    }
 
     private sealed class AcceptingWriter : IEventRecordWriter
     {

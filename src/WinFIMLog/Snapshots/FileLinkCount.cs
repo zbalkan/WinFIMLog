@@ -1,48 +1,44 @@
 using System;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
+using WinFIMLog.FIM;
 
 namespace WinFIMLog.Snapshots
 {
     internal static partial class FileLinkCount
     {
-        public static int? TryGet(string path)
+        /// <summary>Returns the number of names a file has, or null when it cannot be read.</summary>
+        public static unsafe int? TryGet(string path)
         {
+            const int fileStandardInfo = 1;
+
             if (!OperatingSystem.IsWindows())
             {
                 return null;
             }
 
-            try
-            {
-                using var handle = System.IO.File.OpenHandle(path);
-                return GetFileInformationByHandle(handle, out var information)
-                    ? checked((int)information.NumberOfLinks) : null;
-            }
-            catch { return null; }
+            // Opening the content would fail while another program writes to the file.
+            using var handle = FileChangeTime.OpenAttributes(path);
+            FileStandardInformation information;
+            return !handle.IsInvalid &&
+                GetFileInformationByHandleEx(handle, fileStandardInfo, &information, (uint)sizeof(FileStandardInformation))
+                ? (int)information.NumberOfLinks : null;
         }
 
-        [DllImport("kernel32.dll", SetLastError = true)]
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability",
-            "SYSLIB1054:Use 'LibraryImportAttribute' instead of 'DllImportAttribute' to generate P/Invoke marshalling code at compile time",
-            Justification = "ByHandleFileInformation does not support compile time P/Invoke")]
+        [LibraryImport("kernel32")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private extern static bool GetFileInformationByHandle(SafeFileHandle file,
-            out ByHandleFileInformation information);
+        private static unsafe partial bool GetFileInformationByHandleEx(SafeFileHandle file, int kind,
+            FileStandardInformation* information, uint size);
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct ByHandleFileInformation
+        private struct FileStandardInformation
         {
-            public uint FileAttributes;
-            public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
-            public System.Runtime.InteropServices.ComTypes.FILETIME LastAccessTime;
-            public System.Runtime.InteropServices.ComTypes.FILETIME LastWriteTime;
-            public uint VolumeSerialNumber;
-            public uint FileSizeHigh;
-            public uint FileSizeLow;
+            public long AllocationSize;
+            public long EndOfFile;
             public uint NumberOfLinks;
-            public uint FileIndexHigh;
-            public uint FileIndexLow;
+            public byte DeletePending;
+            public byte Directory;
         }
     }
 }

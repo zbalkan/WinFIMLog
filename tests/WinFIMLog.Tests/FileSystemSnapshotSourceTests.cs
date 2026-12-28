@@ -272,6 +272,26 @@ public sealed class FileSystemSnapshotSourceTests
     }
 
     [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void A_file_that_a_program_has_open_for_writing_is_not_a_change()
+    {
+        var root = Directory.CreateTempSubdirectory("winfimlog-snapshot-");
+        try
+        {
+            var path = Path.Combine(root.FullName, "file.txt");
+            File.WriteAllText(path, "text");
+            var closed = new FileSystemSnapshotSource(1).Capture([path]).Single();
+
+            using var writer = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+            var open = new FileSystemSnapshotSource(1).Capture([path]).Single();
+
+            Assert.AreEqual(1, closed.LinkCount);
+            Assert.AreEqual(closed.Fingerprint, open.Fingerprint);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [TestMethod]
     public void The_second_scan_keeps_a_new_record_only_for_a_changed_file()
     {
         var root = Directory.CreateTempSubdirectory("winfimlog-snapshot-");

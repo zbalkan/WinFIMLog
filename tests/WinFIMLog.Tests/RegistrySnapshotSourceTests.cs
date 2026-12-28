@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Security;
+using System.Security.AccessControl;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Win32;
 using WinFIMLog.Snapshots;
@@ -18,12 +19,13 @@ public sealed class RegistrySnapshotSourceTests
         using var key = Registry.CurrentUser.CreateSubKey(path);
         try
         {
-            var owner = key.GetAccessControl().GetOwner(typeof(System.Security.Principal.SecurityIdentifier));
+            const AccessControlSections compared = AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access;
+            var expected = key.GetAccessControl().GetSecurityDescriptorSddlForm(compared);
 
             var member = new RegistrySnapshotSource().Capture([key.Name]).Single(x => x.NodeType == SnapshotNodeType.RegistryKey);
 
-            var stored = new System.Security.AccessControl.RawSecurityDescriptor(Convert.FromBase64String(member.AclEvidence), 0);
-            Assert.AreEqual(owner, stored.Owner);
+            var stored = new RawSecurityDescriptor(Convert.FromBase64String(member.AclEvidence), 0);
+            Assert.AreEqual(expected, stored.GetSddlForm(compared));
         }
         finally { Registry.CurrentUser.DeleteSubKeyTree(path); }
     }

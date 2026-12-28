@@ -226,6 +226,12 @@ All events are in `Applications and Services Logs > DeltaZulu-WinFIMLog-Monitor 
 
 If that channel cannot be written, WinFIMLog reports the problem in the `Application` log with the source `.NET Runtime`, at most once per minute. Findings are kept until the channel works again.
 
+The log holds up to 1 GB, which is about 390,000 findings of the usual size. Then Windows overwrites the oldest events, whether a SIEM has read them or not. The largest events need 64 KB each, so far fewer of them fit. The file grows only as needed. To change the size, for example to 4 GB, run this after each installation or upgrade, because both set it to 1 GB:
+
+```powershell
+wevtutil sl DeltaZulu-WinFIMLog-Monitor/Operational /ms:4294967296
+```
+
 | Event ID | Description |
 |----------|-------------|
 | 7770 | Service error |

@@ -17,7 +17,10 @@ namespace WinFIMLog
         // ERROR_WMI_INSTANCE_NOT_FOUND. Windows returns it while it still closes the previous channel.
         private const int ChannelNotReady = 4201;
         private const int RegistrationAttempts = 15;
-        private const long MaximumLogBytes = 128 * 1024 * 1024;
+
+        // Windows overwrites the oldest events of a full log. An event takes about 3 KB, so 128 MB were full
+        // after 49,000 of them, which the service writes in two minutes.
+        private const long MaximumLogBytes = 1024 * 1024 * 1024;
 
         /// <summary>Registers the provider of an installed service. An upgrade replaces the old definition.</summary>
         internal static void Register(string directory)

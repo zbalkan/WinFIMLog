@@ -43,6 +43,7 @@ try {
     $configuration = (& wevtutil.exe gl $channel) -join "`n"
     $serviceSid = (sc.exe showsid WinFIMLog | Select-String 'S-1-5-80-[0-9-]+').Matches.Value
     Assert ($configuration -match 'enabled: true') 'channel is enabled'
+    Assert ($configuration -match 'maxSize: 1073741824\b') 'the log holds 1 GB'
     Assert ($configuration.Contains("(A;;0x2;;;$serviceSid)")) 'channel grants write access to the service SID'
 
     $createdRun = -not (Test-Path $run)

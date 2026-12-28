@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using WinFIMLog.FIM;
+using WinFIMLog.Health;
 
 namespace WinFIMLog.Jobs
 {
@@ -15,16 +16,19 @@ namespace WinFIMLog.Jobs
         private static readonly TimeSpan NormalizationWindow = TimeSpan.FromMilliseconds(75);
         private readonly FileSystemEventAttributionMonitor _attribution;
         private readonly FileSystemCaptureQueue _capture;
+        private readonly IHealthReporter _health;
         private readonly ILogger<FileSystemEnrichmentWorker> _logger;
         private readonly IBuffer<FileSystemChange> _output;
         private readonly Settings _settings;
 
         public FileSystemEnrichmentWorker(FileSystemCaptureQueue capture,
-            IBuffer<FileSystemChange> output, Settings settings, ILogger<FileSystemEnrichmentWorker> logger)
+            IBuffer<FileSystemChange> output, Settings settings, IHealthReporter health,
+            ILogger<FileSystemEnrichmentWorker> logger)
         {
             _capture = capture;
             _output = output;
             _settings = settings;
+            _health = health;
             _logger = logger;
             _attribution = new FileSystemEventAttributionMonitor(logger, settings);
         }
@@ -77,6 +81,7 @@ namespace WinFIMLog.Jobs
                     {
                         succeeded = false;
                         _logger.LogError(exception, "Could not enrich filesystem notification for {Path}", raw.FullPath);
+                        _health.CoverageGap("FileSystemEnrichment", raw.FullPath, $"NotificationFailed:{exception.GetType().Name}");
                     }
                 }
                 _attribution.CompleteBatch();

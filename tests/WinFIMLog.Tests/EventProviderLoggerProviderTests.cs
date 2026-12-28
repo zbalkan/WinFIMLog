@@ -82,7 +82,7 @@ public sealed class EventProviderLoggerProviderTests
 
         public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince) => throw new NotSupportedException();
 
-        public void Write(EventContract record, bool error = false)
+        public int Write(EventContract record, bool error = false)
         {
             if (Fails)
             {
@@ -90,6 +90,7 @@ public sealed class EventProviderLoggerProviderTests
             }
 
             Records.Add(record);
+            return 0;
         }
     }
 }

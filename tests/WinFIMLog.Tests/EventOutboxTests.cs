@@ -228,6 +228,20 @@ public sealed class EventOutboxTests
     }
 
     [TestMethod]
+    public void Large_events_are_published_in_smaller_batches()
+    {
+        outbox.EnqueueBatch(() => Enumerable.Range(0, 30).Select(index => (Record($"{index}"), false)));
+        var writer = new CountingWriter { BytesPerEvent = 1024 * 1024 };
+        var publisher = new EventOutboxPublisher(outbox, writer, NullLogger<EventOutboxPublisher>.Instance);
+
+        while (publisher.PublishReady())
+        { }
+
+        Assert.AreEqual(0L, outbox.PendingCount);
+        Assert.AreEqual(3, writer.Confirmations);
+    }
+
+    [TestMethod]
     public void Retention_never_deletes_pending_records()
     {
         outbox.Enqueue(Record("pending"));
@@ -246,6 +260,8 @@ public sealed class EventOutboxTests
 
     private sealed class CountingWriter : IEventRecordWriter
     {
+        internal int BytesPerEvent { get; init; }
+
         internal int Confirmations { get; private set; }
 
         public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince)
@@ -254,16 +270,14 @@ public sealed class EventOutboxTests
             return recordIds.ToHashSet();
         }
 
-        public void Write(EventContract record, bool error = false)
-        { }
+        public int Write(EventContract record, bool error = false) => BytesPerEvent;
     }
 
     private sealed class AcceptingWriter : IEventRecordWriter
     {
         public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince) => recordIds.ToHashSet();
 
-        public void Write(EventContract record, bool error = false)
-        { }
+        public int Write(EventContract record, bool error = false) => 0;
     }
 
     internal sealed class FailingCommitContext(ILiteDbContext inner) : ILiteDbContext
@@ -294,10 +308,11 @@ public sealed class EventOutboxTests
         private bool fail = true;
         public List<string> RecordIds { get; } = [];
 
-        public void Write(EventContract record, bool error = false)
+        public int Write(EventContract record, bool error = false)
         {
             RecordIds.Add(record.RecordId);
             if (fail) { fail = false; throw new IOException("fault injection"); }
+            return 0;
         }
 
         public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince) => recordIds.ToHashSet();

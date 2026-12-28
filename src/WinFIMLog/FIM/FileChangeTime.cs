@@ -25,10 +25,6 @@ namespace WinFIMLog.FIM
         /// <summary>Returns the change time, or null when it cannot be read.</summary>
         internal static unsafe DateTimeOffset? TryGet(string path)
         {
-            const uint readAttributes = 0x80;
-            const uint shareAll = 0x7;
-            const uint openExisting = 3;
-            const uint backupSemanticsAndOpenReparsePoint = 0x02200000;
             const int fileBasicInfo = 0;
 
             if (!OperatingSystem.IsWindows())
@@ -36,12 +32,22 @@ namespace WinFIMLog.FIM
                 return null;
             }
 
-            using var handle = CreateFile(path, readAttributes, shareAll, 0, openExisting,
-                backupSemanticsAndOpenReparsePoint, 0);
+            using var handle = OpenAttributes(path);
             FileBasicInformation information;
             return !handle.IsInvalid &&
                 GetFileInformationByHandleEx(handle, fileBasicInfo, &information, (uint)sizeof(FileBasicInformation))
                 ? FromFileTime(information.ChangeTime) : null;
+        }
+
+        /// <summary>Opens a file or folder without its content, which works while other programs use it.</summary>
+        internal static SafeFileHandle OpenAttributes(string path)
+        {
+            const uint readAttributes = 0x80;
+            const uint shareAll = 0x7;
+            const uint openExisting = 3;
+            const uint backupSemanticsAndOpenReparsePoint = 0x02200000;
+
+            return CreateFile(path, readAttributes, shareAll, 0, openExisting, backupSemanticsAndOpenReparsePoint, 0);
         }
 
         /// <summary>Converts a stored time, or returns null for one that is not a valid date.</summary>

@@ -6,7 +6,6 @@ namespace WinFIMLog.Events
     public sealed class EventOutboxRecord
     {
         public DateTimeOffset CreatedAt { get; set; }
-        public DateTimeOffset? DeliveredAt { get; set; }
         public int DeliveryAttempts { get; set; }
         public bool Error { get; set; }
         public ushort EventId { get; set; }

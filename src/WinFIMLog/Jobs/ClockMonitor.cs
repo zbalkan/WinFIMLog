@@ -32,14 +32,23 @@ namespace WinFIMLog.Jobs
             }
         }
 
+        /// <summary>Reports a clock that was set back while the service was stopped.</summary>
+        internal void CompareWithRecords(Moment now, TimeZoneState zone)
+        {
+            // Every start finds the same newest event, so its time is reported only once.
+            var newest = outbox.Newest;
+            if (newest != outbox.ReportedNewest && ClockWatch.BehindRecords(now, newest, zone) is { } behind)
+            {
+                health.ClockChanged(behind);
+                outbox.MarkNewestReported(newest);
+            }
+        }
+
         private async Task WatchAsync(CancellationToken stoppingToken)
         {
             var now = Moment.Now;
             var zone = WindowsTimeZone.Read();
-            if (ClockWatch.BehindRecords(now, outbox.Newest, zone) is { } behind)
-            {
-                health.ClockChanged(behind);
-            }
+            CompareWithRecords(now, zone);
 
             var watch = new ClockWatch(now, zone);
             while (!stoppingToken.IsCancellationRequested)

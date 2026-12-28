@@ -10,9 +10,11 @@ using Microsoft.Extensions.Options;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.Data;
 using WinFIMLog.Events;
+using WinFIMLog.Health;
 using WinFIMLog.IO;
 using WinFIMLog.Jobs;
 using WinFIMLog.Snapshots;
+using WinFIMLog.Utils;
 
 namespace WinFIMLog.Tests;
 
@@ -53,10 +55,7 @@ public sealed class EventOutboxTests
 
         Assert.IsTrue(publisher.PublishReady());
 
-        var discarded = context.EventOutbox.FindById(new BsonValue("empty"));
-        Assert.IsNotNull(discarded.DeliveredAt);
-        Assert.AreEqual(1, discarded.DeliveryAttempts);
-        Assert.AreEqual("EmptyRecordType", discarded.LastError);
+        Assert.AreEqual(0L, outbox.PendingCount);
         Assert.AreSequenceEqual([LogLevel.Warning], logger.Levels);
         Assert.IsFalse(publisher.PublishReady());
     }
@@ -70,14 +69,12 @@ public sealed class EventOutboxTests
 
         Assert.IsTrue(publisher.PublishReady());
         var pending = context.EventOutbox.FindById(new BsonValue("stable"));
-        Assert.IsNull(pending.DeliveredAt);
         Assert.AreEqual(1, pending.DeliveryAttempts);
         pending.NextAttemptAt = DateTimeOffset.MinValue;
         context.EventOutbox.Update(pending);
 
         Assert.IsTrue(publisher.PublishReady());
-        var delivered = context.EventOutbox.FindById(new BsonValue("stable"));
-        Assert.IsNotNull(delivered.DeliveredAt);
+        Assert.AreEqual(0L, outbox.PendingCount);
         Assert.AreSequenceEqual(["stable", "stable"], writer.RecordIds);
     }
 
@@ -98,7 +95,6 @@ public sealed class EventOutboxTests
         Assert.HasCount(2, records);
         foreach (var record in records)
         {
-            Assert.IsNull(record.DeliveredAt);
             Assert.AreEqual(1, record.DeliveryAttempts);
             Assert.AreEqual(nameof(InvalidOperationException), record.LastError);
             Assert.IsTrue(record.NextAttemptAt > before.AddMilliseconds(900));
@@ -242,17 +238,81 @@ public sealed class EventOutboxTests
     }
 
     [TestMethod]
-    public void Retention_never_deletes_pending_records()
+    public void A_delivered_event_leaves_only_its_time()
     {
-        outbox.Enqueue(Record("pending"));
-        outbox.Enqueue(Record("delivered"));
-        var delivered = context.EventOutbox.FindById(new BsonValue("delivered"));
-        delivered.DeliveredAt = DateTimeOffset.UtcNow.AddDays(-30);
-        context.EventOutbox.Update(delivered);
+        outbox.Enqueue(Record("event"));
+        var created = outbox.Newest;
 
-        Assert.AreEqual(1, outbox.DeleteDeliveredBefore(DateTimeOffset.UtcNow.AddDays(-7)));
-        Assert.IsNotNull(context.EventOutbox.FindById(new BsonValue("pending")));
-        Assert.IsNull(context.EventOutbox.FindById(new BsonValue("delivered")));
+        Assert.IsTrue(new EventOutboxPublisher(outbox, new AcceptingWriter(), NullLogger<EventOutboxPublisher>.Instance).PublishReady());
+
+        Assert.AreEqual(0, context.EventOutbox.Count());
+        Assert.IsNotNull(created);
+        // The check of the clock at the next start needs it.
+        Assert.AreEqual(created, outbox.Newest);
+    }
+
+    [TestMethod]
+    public void The_newest_time_is_kept_after_the_clock_was_set_back()
+    {
+        var beforeTheClockWasSetBack = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds());
+        context.EventOutbox.Insert(new EventOutboxRecord { Id = "ahead", RecordType = "Finding", CreatedAt = beforeTheClockWasSetBack });
+        outbox.Delivered(context.EventOutbox.FindAll().ToList());
+        outbox.Enqueue(Record("later"));
+
+        Assert.AreEqual(beforeTheClockWasSetBack, outbox.Newest);
+        outbox.Delivered(context.EventOutbox.FindAll().ToList());
+
+        Assert.AreEqual(beforeTheClockWasSetBack, outbox.Newest);
+    }
+
+    [TestMethod]
+    public void A_clock_that_was_set_back_is_reported_by_one_start_only()
+    {
+        var zone = new TimeZoneState("UTC", 0);
+        var now = Moment.Now;
+        context.EventOutbox.Insert(new EventOutboxRecord { Id = "ahead", RecordType = "Finding", CreatedAt = now.Utc.AddHours(1) });
+        outbox.Delivered(context.EventOutbox.FindAll().ToList());
+        var health = new ClockRecorder();
+
+        new ClockMonitor(health, outbox, NullLogger<ClockMonitor>.Instance).CompareWithRecords(now, zone);
+        new ClockMonitor(health, outbox, NullLogger<ClockMonitor>.Instance).CompareWithRecords(now, zone);
+        Assert.HasCount(1, health.Changes);
+
+        // Newer events and another change of the clock.
+        context.EventOutbox.Insert(new EventOutboxRecord { Id = "further", RecordType = "Finding", CreatedAt = now.Utc.AddHours(2) });
+        new ClockMonitor(health, outbox, NullLogger<ClockMonitor>.Instance).CompareWithRecords(now, zone);
+        Assert.HasCount(2, health.Changes);
+    }
+
+    [TestMethod]
+    public void Delivery_leaves_the_events_that_still_wait()
+    {
+        outbox.Enqueue(Record("waiting"));
+        outbox.Failed(context.EventOutbox.FindById(new BsonValue("waiting")), new IOException());
+        outbox.Enqueue(Record("ready"));
+
+        Assert.IsTrue(new EventOutboxPublisher(outbox, new AcceptingWriter(), NullLogger<EventOutboxPublisher>.Instance).PublishReady());
+
+        Assert.AreEqual("waiting", context.EventOutbox.FindAll().Single().Id);
+    }
+
+    [TestMethod]
+    public void Reading_a_batch_does_not_take_longer_with_a_larger_backlog()
+    {
+        outbox.EnqueueBatch(() => Enumerable.Range(0, 100).Select(index => (Record($"first {index}"), false)));
+        var small = AllocatedByReady();
+        outbox.EnqueueBatch(() => Enumerable.Range(0, 5000).Select(index => (Record($"later {index}"), false)));
+
+        // Reading all waiting events for each batch took more than a second with 150,000 of them.
+        Assert.IsLessThan(3 * small, AllocatedByReady());
+
+        // The allocated memory shows the amount of work and, unlike the time, is the same on each run.
+        long AllocatedByReady()
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.HasCount(10, outbox.Ready(DateTimeOffset.UtcNow, 10));
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
     }
 
     private static EventContract Record(string id) => EventContract.Create(7777, "FileSystemFinding", id,
@@ -288,6 +348,7 @@ public sealed class EventOutboxTests
         public int CommitsToSucceed { get; set; }
         public ILiteCollection<JournalPosition> JournalPositions => inner.JournalPositions;
         public ILiteCollection<EventOutboxRecord> EventOutbox => inner.EventOutbox;
+        public ILiteCollection<OutboxTimes> OutboxTimes => inner.OutboxTimes;
         public ILiteCollection<LatestState> FileStates => inner.FileStates;
         public ILiteCollection<LatestState> RegistryStates => inner.RegistryStates;
 
@@ -322,6 +383,19 @@ public sealed class EventOutboxTests
         }
 
         public IReadOnlySet<string> FindRecorded(IReadOnlyCollection<string> recordIds, DateTimeOffset writtenSince) => recordIds.ToHashSet();
+    }
+
+    private sealed class ClockRecorder : IHealthReporter
+    {
+        internal List<ClockChange> Changes { get; } = [];
+
+        public void ClockChanged(ClockChange change) => Changes.Add(change);
+
+        public void CoverageGap(string source, string scope, string reason, long lostCount = 1) => throw new NotSupportedException();
+
+        public void SinkFailure(string sink, string reason, int attempt) => throw new NotSupportedException();
+
+        public void SourceRecovered(string source, string scope, string action) => throw new NotSupportedException();
     }
 
     private sealed class RecordingLogger<T> : ILogger<T>

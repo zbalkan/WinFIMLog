@@ -37,7 +37,7 @@ namespace WinFIMLog.Jobs
                 worked = true;
                 if (string.IsNullOrWhiteSpace(item.RecordType))
                 {
-                    outbox.DiscardInvalid(item, "EmptyRecordType");
+                    outbox.Discard(item);
                     logger.LogWarning(
                         "Event outbox record {RecordId} has an empty record type and was discarded",
                         item.Id);

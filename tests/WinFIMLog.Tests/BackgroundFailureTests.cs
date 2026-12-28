@@ -27,10 +27,6 @@ public sealed class BackgroundFailureTests
     private readonly CountingLogger log = new();
 
     [TestMethod]
-    public Task Storage_maintenance_survives_a_database_failure() => KeepsRunning(new StorageMaintenanceService(
-        new EventOutboxRepository(BrokenDatabase()), Options.Create(new RetentionOptions()), log.For<StorageMaintenanceService>()));
-
-    [TestMethod]
     public async Task Snapshots_are_tried_again_after_a_database_failure()
     {
         var state = new SnapshotHealthState();

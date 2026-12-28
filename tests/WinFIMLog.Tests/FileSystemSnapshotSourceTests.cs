@@ -226,6 +226,26 @@ public sealed class FileSystemSnapshotSourceTests
     }
 
     [TestMethod]
+    public void The_second_scan_keeps_the_new_spelling_of_a_path()
+    {
+        var root = Directory.CreateTempSubdirectory("winfimlog-snapshot-");
+        try
+        {
+            var folder = Path.Combine(root.FullName, "folder");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "file.txt"), "text");
+            var first = new FileSystemSnapshotSource(1).Capture([root.FullName]).ToDictionary(x => x.Identity, StringComparer.OrdinalIgnoreCase);
+            // Renaming a folder does not change the files in it.
+            Directory.Move(folder, Path.Combine(root.FullName, "FOLDER"));
+
+            var second = new FileSystemSnapshotSource(1) { Earlier = first }.Capture([root.FullName]);
+
+            Assert.AreEqual(Path.Combine(root.FullName, "FOLDER", "file.txt"), second.Single(x => x.NodeType == SnapshotNodeType.File).Path);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [TestMethod]
     public void The_second_scan_keeps_a_new_record_only_for_a_changed_file()
     {
         var root = Directory.CreateTempSubdirectory("winfimlog-snapshot-");
@@ -242,6 +262,7 @@ public sealed class FileSystemSnapshotSourceTests
 
             // A drive can have a million files, and two records of each would need gigabytes.
             Assert.AreSame(first[FileSystemSnapshotSource.Normalise(same)], second[same]);
+            Assert.AreNotSame(first[FileSystemSnapshotSource.Normalise(changed)], second[changed]);
             Assert.AreEqual(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("a longer text"u8)), second[changed].ContentHash);
         }
         finally { root.Delete(true); }

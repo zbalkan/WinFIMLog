@@ -8,12 +8,13 @@ namespace WinFIMLog.FIM
     {
         Task Add(T change);
 
+        /// <summary>The number of changes that are not stored yet.</summary>
         public int Count();
 
-        /// <summary>Puts a batch that could not be stored back in front of all other changes.</summary>
-        public void Return(IReadOnlyList<T> batch);
+        /// <summary>Returns the oldest changes, which stay in the buffer until they are stored.</summary>
+        public List<T> Peek(int count);
 
-        /// <summary>Removes and returns the oldest changes.</summary>
-        public List<T> Take(int count);
+        /// <summary>Removes the oldest changes after they were stored.</summary>
+        public void Remove(int count);
     }
 }

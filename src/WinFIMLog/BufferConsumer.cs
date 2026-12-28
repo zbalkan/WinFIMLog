@@ -70,7 +70,7 @@ namespace WinFIMLog
                     }
                     catch (Exception exception)
                     {
-                        // ProcessChanges has already returned the changes to their buffer. Keep the
+                        // The changes that were not stored are still in their buffer. Keep the
                         // hosted worker alive so a transient disk/database outage can recover.
                         _health.SinkFailure("Service", exception.GetType().Name, 4);
                         await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
@@ -102,13 +102,17 @@ namespace WinFIMLog
         private bool Process<T>(IBuffer<T> buffer, Func<List<T>, List<(EventContract Record, bool Error)>> store)
             where T : Change
         {
-            var changes = buffer.Take(BatchSize);
+            var changes = buffer.Peek(BatchSize);
             if (changes.Count == 0)
             {
                 return false;
             }
 
-            if (!TryStore(changes, store))
+            if (TryStore(changes, store))
+            {
+                buffer.Remove(changes.Count);
+            }
+            else
             {
                 StoreOneByOne(changes, store, buffer);
             }
@@ -120,33 +124,27 @@ namespace WinFIMLog
         private void StoreOneByOne<T>(List<T> changes, Func<List<T>, List<(EventContract Record, bool Error)>> store, IBuffer<T> buffer)
             where T : Change
         {
-            for (var index = 0; index < changes.Count; index++)
+            // If the database is out of order, an exception ends the loop. The remaining changes wait in the buffer.
+            foreach (var change in changes)
             {
                 try
                 {
-                    try
-                    {
-                        _outbox.EnqueueBatch(() => store([changes[index]]));
-                    }
-                    catch (Exception exception) when (!IsDatabaseFailure(exception))
-                    {
-                        // If the database takes this report, it works and refuses only the change.
-                        _outbox.Enqueue(EventContract.Create(EventIdCatalog.CoverageGap, "CoverageGap", Guid.NewGuid().ToString("N"),
-                            changes[index].ScopeHash, new Dictionary<string, object?>
-                            {
-                                ["Source"] = "Database",
-                                ["Scope"] = changes[index].Entity,
-                                ["Reason"] = $"ChangeRefused:{exception.GetType().Name}",
-                                ["LostCount"] = 1L
-                            }), error: true);
-                    }
+                    _outbox.EnqueueBatch(() => store([change]));
                 }
-                catch
+                catch (Exception exception) when (!IsDatabaseFailure(exception))
                 {
-                    // The database is out of order. The changes wait in their order for the next attempt.
-                    buffer.Return(changes[index..]);
-                    throw;
+                    // If the database takes this report, it works and refuses only the change.
+                    _outbox.Enqueue(EventContract.Create(EventIdCatalog.CoverageGap, "CoverageGap", Guid.NewGuid().ToString("N"),
+                        change.ScopeHash, new Dictionary<string, object?>
+                        {
+                            ["Source"] = "Database",
+                            ["Scope"] = change.Entity,
+                            ["Reason"] = $"ChangeRefused:{exception.GetType().Name}",
+                            ["LostCount"] = 1L
+                        }), error: true);
                 }
+
+                buffer.Remove(1);
             }
         }
 

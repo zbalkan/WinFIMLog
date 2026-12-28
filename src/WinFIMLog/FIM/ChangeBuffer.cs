@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -10,7 +11,7 @@ namespace WinFIMLog.FIM
     public sealed class ChangeBuffer<T> : IBuffer<T>
         where T : Change
     {
-        private readonly LinkedList<T> changes = new();
+        private readonly Queue<T> changes = new();
         private readonly Lock gate = new();
 
         public Task Add(T change)
@@ -18,7 +19,7 @@ namespace WinFIMLog.FIM
             ArgumentNullException.ThrowIfNull(change);
             lock (gate)
             {
-                changes.AddLast(change);
+                changes.Enqueue(change);
             }
 
             return Task.CompletedTask;
@@ -32,30 +33,22 @@ namespace WinFIMLog.FIM
             }
         }
 
-        public void Return(IReadOnlyList<T> batch)
+        public List<T> Peek(int count)
         {
-            ArgumentNullException.ThrowIfNull(batch);
             lock (gate)
             {
-                for (var index = batch.Count - 1; index >= 0; index--)
-                {
-                    changes.AddFirst(batch[index]);
-                }
+                return [.. changes.Take(count)];
             }
         }
 
-        public List<T> Take(int count)
+        public void Remove(int count)
         {
             lock (gate)
             {
-                var batch = new List<T>(Math.Min(count, changes.Count));
-                while (batch.Count < count && changes.First is { } first)
+                for (var index = 0; index < count; index++)
                 {
-                    batch.Add(first.Value);
-                    changes.RemoveFirst();
+                    changes.Dequeue();
                 }
-
-                return batch;
             }
         }
     }

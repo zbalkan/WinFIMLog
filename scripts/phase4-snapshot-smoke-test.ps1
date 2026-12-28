@@ -28,8 +28,10 @@ function Wait-WinFIMLogEvent([datetime]$after, [int]$id, [scriptblock]$predicate
 }
 
 # Establish a complete comparison baseline while a monitored file keeps changing, as on a real host.
-$busyFile = Join-Path $root "winfimlog-busy-$([Guid]::NewGuid()).txt"
-$writer = Start-Job { param($path) while ($true) { Set-Content -LiteralPath $path -Value ([Guid]::NewGuid()); Start-Sleep -Milliseconds 500 } } -ArgumentList $busyFile
+# The second scan of a snapshot takes the items of a folder in reverse order. The first name comes last there,
+# so the file always changes between the two scans.
+$busyFile = Join-Path $root "!winfimlog-busy-$([Guid]::NewGuid()).txt"
+$writer = Start-Job { param($path) while ($true) { Set-Content -LiteralPath $path -Value ([Guid]::NewGuid()); Start-Sleep -Milliseconds 100 } } -ArgumentList $busyFile
 try {
     for ($wait = 0; -not (Test-Path -LiteralPath $busyFile); $wait++) {
         if ($wait -ge 60 -or $writer.State -in 'Failed', 'Completed') { throw "The changing file was not created: $($writer | Receive-Job 2>&1)" }

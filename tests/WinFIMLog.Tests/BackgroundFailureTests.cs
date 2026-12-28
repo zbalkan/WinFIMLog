@@ -27,10 +27,6 @@ public sealed class BackgroundFailureTests
     private readonly CountingLogger log = new();
 
     [TestMethod]
-    public Task Baseline_findings_are_published_again_after_a_database_failure() => KeepsRunning(new BaselineFindingPublisher(
-        new BaselineRepository(BrokenDatabase()), new NoSink(), log.For<BaselineFindingPublisher>()));
-
-    [TestMethod]
     public Task Storage_maintenance_survives_a_database_failure() => KeepsRunning(new StorageMaintenanceService(
         new EventOutboxRepository(BrokenDatabase()), Options.Create(new RetentionOptions()), log.For<StorageMaintenanceService>()));
 
@@ -137,12 +133,6 @@ public sealed class BackgroundFailureTests
 
         public bool TryVerify(BaselineMetadata baseline, IReadOnlyCollection<BaselineMember> members, out string reason)
         { reason = string.Empty; return false; }
-    }
-
-    private sealed class NoSink : ILocalEventSink
-    {
-        public void Write(EventContract record, bool error = false)
-        { }
     }
 
     private sealed class CountingLogger

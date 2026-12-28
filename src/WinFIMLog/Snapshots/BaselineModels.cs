@@ -123,13 +123,10 @@ namespace WinFIMLog.Snapshots
     {
         public string BaselineId { get; set; } = string.Empty;
         public ReconciliationChange Change { get; set; }
-        public DateTimeOffset? DeliveredAt { get; set; }
-        public int DeliveryAttempts { get; set; }
         public DateTimeOffset DetectedAt { get; set; }
         public string Id { get; set; } = Ulid.NewUlid().ToString();
         public string Identity { get; set; } = string.Empty;
         public string? NewPath { get; set; }
         public string? OldPath { get; set; }
-        public string? PreviousBaselineId { get; set; }
     }
 }

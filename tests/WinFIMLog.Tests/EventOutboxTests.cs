@@ -285,10 +285,10 @@ public sealed class EventOutboxTests
         public ILiteCollection<BaselineMember> BaselineMembers => inner.BaselineMembers;
         public ILiteCollection<BaselineMetadata> Baselines => inner.Baselines;
         public int CommitsToFail { get; set; }
+        public int CommitsToSucceed { get; set; }
         public ILiteCollection<JournalPosition> JournalPositions => inner.JournalPositions;
         public ILiteCollection<EventOutboxRecord> EventOutbox => inner.EventOutbox;
         public ILiteCollection<LatestState> FileStates => inner.FileStates;
-        public ILiteCollection<ReconciliationResult> ReconciliationResults => inner.ReconciliationResults;
         public ILiteCollection<LatestState> RegistryStates => inner.RegistryStates;
 
         public void Dispose()
@@ -299,6 +299,12 @@ public sealed class EventOutboxTests
         public bool ExecuteTransaction(Action action)
         {
             Transactions++;
+            if (CommitsToSucceed > 0)
+            {
+                CommitsToSucceed--;
+                return inner.ExecuteTransaction(action);
+            }
+
             return CommitsToFail-- <= 0 && inner.ExecuteTransaction(action);
         }
     }

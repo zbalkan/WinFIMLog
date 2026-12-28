@@ -134,11 +134,6 @@ public sealed class BaselineRepositoryTests
         {
             var baseline = repository.Begin(BaselineSource.FileSystem, "scope", "volume");
             repository.ReconcileAndComplete(baseline, [Member("A", $"hash-{generation}")]);
-            foreach (var result in repository.PendingResults())
-            {
-                repository.RecordDeliveryAttempt(result, true);
-            }
-
             repository.CompactAfterCompletion(baseline, generationsToKeep: 2);
         }
 
@@ -172,10 +167,27 @@ public sealed class BaselineRepositoryTests
                 .Select(x => x.Change), SequenceOrder.InAnyOrder);
         Assert.HasCount(2, repository.Members(second.Id));
         Assert.AreEqual(second.Id, repository.Find(second.Id)?.Id);
-        Assert.HasCount(3, repository.PendingResults());
-        repository.RecordDeliveryAttempt(results[0], true);
-        Assert.HasCount(2, repository.PendingResults());
-        Assert.IsNotNull(context.ReconciliationResults.FindById(new BsonValue(results[0].Id)).DeliveredAt);
+        Assert.HasCount(3, BaselineFindings.Of(context));
+    }
+
+    [TestMethod]
+    public void A_baseline_is_not_complete_without_its_findings()
+    {
+        repository.ReconcileAndComplete(repository.Begin(BaselineSource.FileSystem, "scope", "volume"), [Member("A", "one")]);
+        var failing = new EventOutboxTests.FailingCommitContext(context);
+        var interrupted = new BaselineRepository(failing);
+        var baseline = interrupted.Begin(BaselineSource.FileSystem, "scope", "volume");
+
+        // The two transactions before the last one store the state and the items.
+        failing.CommitsToSucceed = 2;
+        failing.CommitsToFail = 1;
+        Assert.Throws<InvalidOperationException>(() => interrupted.ReconcileAndComplete(baseline, [Member("A", "two")]));
+
+        Assert.IsEmpty(BaselineFindings.Of(context));
+        Assert.AreNotEqual(baseline.Id, repository.LatestComplete(BaselineSource.FileSystem, "volume")!.Id);
+
+        repository.ReconcileAndComplete(repository.Begin(BaselineSource.FileSystem, "scope", "volume"), [Member("A", "two")]);
+        Assert.AreEqual((ReconciliationChange.Changed, "A", "A"), BaselineFindings.Of(context).Single());
     }
 
     [TestMethod]
@@ -280,7 +292,6 @@ public sealed class BaselineRepositoryTests
 
         Assert.HasCount(1, results);
         Assert.AreEqual(ReconciliationChange.Changed, results[0].Change);
-        Assert.AreEqual(first.Id, results[0].PreviousBaselineId);
     }
 
     private sealed class RejectingIntegrity : ITpmBaselineIntegrity

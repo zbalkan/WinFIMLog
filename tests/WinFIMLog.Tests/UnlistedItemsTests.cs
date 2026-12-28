@@ -51,7 +51,7 @@ public sealed class UnlistedItemsTests
 
             Assert.IsTrue(await service.RunFileSystemSnapshot(CancellationToken.None));
 
-            Assert.AreSequenceEqual([deleted], DeletedPaths(repository));
+            Assert.AreSequenceEqual([deleted], DeletedPaths(context));
         }
         finally
         {
@@ -87,7 +87,7 @@ public sealed class UnlistedItemsTests
             MftFileListTests.FlushVolume(root.FullName);
             Assert.IsTrue(await service.RunFileSystemSnapshot(CancellationToken.None));
 
-            Assert.AreSequenceEqual([hidden], repository.PendingResults()
+            Assert.AreSequenceEqual([hidden], BaselineFindings.Of(context)
                 .Where(x => x.Change == ReconciliationChange.Created).Select(x => x.NewPath!));
         }
         finally
@@ -136,8 +136,8 @@ public sealed class UnlistedItemsTests
 
             Assert.IsTrue(await service.RunRegistrySnapshot(CancellationToken.None));
 
-            var root = @"HKEY_USERS\" + WindowsIdentity.GetCurrent().User + @"\" + path + @"\Locked\Gone";
-            Assert.AreSequenceEqual([root, root + @"\Nested"], DeletedPaths(repository));
+            var root = @"HKU\" + WindowsIdentity.GetCurrent().User + @"\" + path + @"\Locked\Gone";
+            Assert.AreSequenceEqual([root, root + @"\Nested"], DeletedPaths(context));
         }
         finally
         {
@@ -156,8 +156,8 @@ public sealed class UnlistedItemsTests
         key.SetAccessControl(security);
     }
 
-    private static string[] DeletedPaths(BaselineRepository repository) =>
-        [.. repository.PendingResults().Where(x => x.Change == ReconciliationChange.Deleted)
+    private static string[] DeletedPaths(LiteDbContext context) =>
+        [.. BaselineFindings.Of(context).Where(x => x.Change == ReconciliationChange.Deleted)
             .Select(x => x.OldPath!).Order(StringComparer.Ordinal)];
 
     internal static string DatabasePath() => Path.Combine(Path.GetTempPath(), $"winfimlog-db-{Guid.NewGuid():N}.db");

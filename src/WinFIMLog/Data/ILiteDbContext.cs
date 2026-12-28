@@ -13,7 +13,6 @@ namespace WinFIMLog.Data
         ILiteCollection<JournalPosition> JournalPositions { get; }
         ILiteCollection<LatestState> FileStates { get; }
 
-        ILiteCollection<ReconciliationResult> ReconciliationResults { get; }
         ILiteCollection<LatestState> RegistryStates { get; }
 
         bool ExecuteTransaction(Action action);

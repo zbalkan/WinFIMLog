@@ -88,7 +88,6 @@ namespace WinFIMLog
                     _ = services.AddSingleton<SnapshotService>();
                     _ = services.AddSingleton<ISnapshotCoordinator>(provider => provider.GetRequiredService<SnapshotService>());
                     _ = services.AddHostedService(provider => provider.GetRequiredService<SnapshotService>());
-                    _ = services.AddHostedService<BaselineFindingPublisher>();
                     _ = services.AddHostedService<SnapshotHealthMonitor>();
                     _ = services.AddHostedService<ClockMonitor>();
                     // Hosted services are stopped in reverse registration order. Start the

@@ -41,9 +41,6 @@ namespace WinFIMLog.Data
             Baselines.EnsureIndex(x => x.Source);
             BaselineMembers = _database.GetCollection<BaselineMember>("baselineMembers");
             BaselineMembers.EnsureIndex(x => x.BaselineId);
-            ReconciliationResults = _database.GetCollection<ReconciliationResult>("reconciliationResults");
-            ReconciliationResults.EnsureIndex(x => x.BaselineId);
-            ReconciliationResults.EnsureIndex(x => x.DeliveredAt);
             EventOutbox = _database.GetCollection<EventOutboxRecord>("eventOutbox");
             EventOutbox.EnsureIndex(x => x.DeliveredAt);
             EventOutbox.EnsureIndex(x => x.CreatedAt);
@@ -57,7 +54,6 @@ namespace WinFIMLog.Data
         public ILiteCollection<JournalPosition> JournalPositions { get; }
         public ILiteCollection<LatestState> FileStates { get; }
 
-        public ILiteCollection<ReconciliationResult> ReconciliationResults { get; }
         public ILiteCollection<LatestState> RegistryStates { get; }
 
         /// <summary>Stores evidence as it is.</summary>

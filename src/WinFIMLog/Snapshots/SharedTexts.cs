@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace WinFIMLog.Snapshots
 {
     /// <summary>Keeps equal texts in memory only once.</summary>
-    /// <remarks>The database returns a new text for each item, but many thousand items have the same permissions.</remarks>
+    /// <remarks>Windows and the database return a new text for each item, but many thousand items have the same permissions.</remarks>
     internal sealed class SharedTexts
     {
         private readonly HashSet<string> texts = new(StringComparer.Ordinal);

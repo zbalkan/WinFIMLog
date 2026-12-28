@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Security;
+using System.Security.AccessControl;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Win32;
 using WinFIMLog.Snapshots;
@@ -10,6 +11,25 @@ namespace WinFIMLog.Tests;
 [TestClass]
 public sealed class RegistrySnapshotSourceTests
 {
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void Permissions_are_stored_with_account_ids_instead_of_names()
+    {
+        var path = $@"Software\WinFIMLogTests\{Guid.NewGuid():N}";
+        using var key = Registry.CurrentUser.CreateSubKey(path);
+        try
+        {
+            const AccessControlSections compared = AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access;
+            var expected = key.GetAccessControl().GetSecurityDescriptorSddlForm(compared);
+
+            var member = new RegistrySnapshotSource().Capture([key.Name]).Single(x => x.NodeType == SnapshotNodeType.RegistryKey);
+
+            var stored = new RawSecurityDescriptor(Convert.FromBase64String(member.AclEvidence), 0);
+            Assert.AreEqual(expected, stored.GetSddlForm(compared));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path); }
+    }
+
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     public void Capture_prunes_excluded_registry_subtrees()

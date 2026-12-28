@@ -13,6 +13,7 @@ namespace WinFIMLog.Snapshots
     public sealed class RegistrySnapshotSource
     {
         private readonly Func<string, bool> isIncluded;
+        private readonly SharedTexts permissions = new();
 
         public RegistrySnapshotSource(Func<string, bool>? isIncluded = null) =>
             this.isIncluded = isIncluded ?? (_ => true);
@@ -251,7 +252,7 @@ namespace WinFIMLog.Snapshots
             }
         }
 
-        private static BaselineMember KeyMember(RegistryKey key, string path)
+        private BaselineMember KeyMember(RegistryKey key, string path)
         {
             var member = new BaselineMember
             {
@@ -260,7 +261,7 @@ namespace WinFIMLog.Snapshots
                 NodeType = SnapshotNodeType.RegistryKey,
                 HashState = HashEvidenceState.NotApplicable
             };
-            try { member.AclEvidence = key.GetACL(); member.AclState = EvidenceAvailability.Available; }
+            try { member.AclEvidence = permissions.Share(key.GetSecurityDescriptor()); member.AclState = EvidenceAvailability.Available; }
             catch (Exception exception) when (IsAccessDenied(exception)) { member.AclState = EvidenceAvailability.AccessDenied; }
             catch { member.AclState = EvidenceAvailability.Failed; }
             return member;

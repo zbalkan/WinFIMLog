@@ -218,7 +218,7 @@ public sealed class EventOutboxTests
     [TestMethod]
     public void A_backlog_does_not_wait_for_the_event_log_after_every_few_events()
     {
-        outbox.EnqueueBatch(() => Enumerable.Range(0, 1000).Select(index => (Record($"{index}"), false)));
+        outbox.EnqueueBatch(() => Enumerable.Range(0, 3000).Select(index => (Record($"{index}"), false)));
         var writer = new CountingWriter();
 
         Assert.IsTrue(new EventOutboxPublisher(outbox, writer, NullLogger<EventOutboxPublisher>.Instance).PublishReady());

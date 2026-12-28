@@ -8,7 +8,8 @@ namespace WinFIMLog.Events
     public sealed class EventOutboxRepository
     {
         // Windows makes written events readable about once a second, and each batch waits for that.
-        private const int BatchSize = 1000;
+        // The publisher ends a batch earlier if its events are large.
+        private const int BatchSize = 3000;
 
         private const int LongestDelaySeconds = 256;
 

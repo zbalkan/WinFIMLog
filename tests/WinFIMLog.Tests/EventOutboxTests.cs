@@ -250,6 +250,32 @@ public sealed class EventOutboxTests
     }
 
     [TestMethod]
+    public void The_newest_time_is_kept_after_the_clock_was_set_back()
+    {
+        var beforeTheClockWasSetBack = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds());
+        context.EventOutbox.Insert(new EventOutboxRecord { Id = "ahead", RecordType = "Finding", CreatedAt = beforeTheClockWasSetBack });
+        outbox.Delivered(context.EventOutbox.FindAll().ToList());
+        outbox.Enqueue(Record("later"));
+
+        Assert.AreEqual(beforeTheClockWasSetBack, outbox.Newest);
+        outbox.Delivered(context.EventOutbox.FindAll().ToList());
+
+        Assert.AreEqual(beforeTheClockWasSetBack, outbox.Newest);
+    }
+
+    [TestMethod]
+    public void Delivery_leaves_the_events_that_still_wait()
+    {
+        outbox.Enqueue(Record("waiting"));
+        outbox.Failed(context.EventOutbox.FindById(new BsonValue("waiting")), new IOException());
+        outbox.Enqueue(Record("ready"));
+
+        Assert.IsTrue(new EventOutboxPublisher(outbox, new AcceptingWriter(), NullLogger<EventOutboxPublisher>.Instance).PublishReady());
+
+        Assert.AreEqual("waiting", context.EventOutbox.FindAll().Single().Id);
+    }
+
+    [TestMethod]
     public void Reading_a_batch_does_not_take_longer_with_a_larger_backlog()
     {
         outbox.EnqueueBatch(() => Enumerable.Range(0, 100).Select(index => (Record($"first {index}"), false)));

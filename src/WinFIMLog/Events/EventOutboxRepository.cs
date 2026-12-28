@@ -16,11 +16,10 @@ namespace WinFIMLog.Events
 
         public EventOutboxRepository(ILiteDbContext context) => this.context = context;
 
-        /// <summary>Time of the newest record, including the last delivered one.</summary>
-        public DateTimeOffset? Newest => context.EventOutbox.Query()
-            .OrderByDescending(x => x.CreatedAt).FirstOrDefault()?.CreatedAt is { } waiting
-                ? waiting
-                : context.LastDeliveries.FindById(1)?.CreatedAt;
+        /// <summary>The latest time of any record, waiting or delivered. It can be ahead of a clock that was set back.</summary>
+        public DateTimeOffset? Newest => Later(
+            context.EventOutbox.Query().OrderByDescending(x => x.CreatedAt).FirstOrDefault()?.CreatedAt,
+            context.LastDeliveries.FindById(1)?.CreatedAt);
 
         public DateTimeOffset? OldestPending => context.EventOutbox.Query()
             .OrderBy(x => x.CreatedAt).FirstOrDefault()?.CreatedAt;
@@ -41,20 +40,19 @@ namespace WinFIMLog.Events
                     context.EventOutbox.Delete(item.Id);
                 }
 
-                context.LastDeliveries.Upsert(new LastDelivery { CreatedAt = items.Max(item => item.CreatedAt) });
+                var latest = items.Max(item => item.CreatedAt);
+                context.LastDeliveries.Upsert(new LastDelivery
+                {
+                    CreatedAt = Later(latest, context.LastDeliveries.FindById(1)?.CreatedAt) ?? latest
+                });
             }))
             {
                 throw new InvalidOperationException("Could not commit Event Log delivery acknowledgement.");
             }
         }
 
-        public void Discard(EventOutboxRecord item)
-        {
-            if (!context.ExecuteTransaction(() => context.EventOutbox.Delete(item.Id)))
-            {
-                throw new InvalidOperationException("Could not delete an invalid Event Log outbox record.");
-            }
-        }
+        /// <summary>Deletes an event that cannot be written.</summary>
+        public void Discard(EventOutboxRecord item) => Delivered([item]);
 
         public void Enqueue(EventContract record, bool error = false) =>
                                                     EnqueueBatch(() => [(record, error)]);
@@ -115,5 +113,8 @@ namespace WinFIMLog.Events
                 .Where(x => x.NextAttemptAt <= now || x.NextAttemptAt > latest)
                 .OrderBy(x => x.CreatedAt).Limit(limit).ToList();
         }
+
+        private static DateTimeOffset? Later(DateTimeOffset? one, DateTimeOffset? other) =>
+            other is null || one > other ? one : other;
     }
 }

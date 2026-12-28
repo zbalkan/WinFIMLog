@@ -2,7 +2,7 @@ using System;
 
 namespace WinFIMLog.Data
 {
-    /// <summary>Remembers the time of the last delivered event, because the event itself is deleted.</summary>
+    /// <summary>Remembers the latest time of the delivered events, because the events themselves are deleted.</summary>
     /// <remarks>At the start of the service, a clock that is behind this time was set back.</remarks>
     public sealed class LastDelivery
     {

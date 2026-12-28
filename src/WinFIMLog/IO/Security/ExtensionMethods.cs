@@ -11,6 +11,9 @@ namespace WinFIMLog.IO.Security
     /// <summary>ACE and ACL related extension methods.</summary>
     public static class ExtensionMethods
     {
+        private const AccessControlSections StoredSections =
+            AccessControlSections.Access | AccessControlSections.Owner | AccessControlSections.Group;
+
         /// <summary>Gets a human-readable key-value ACL for a file-system path.</summary>
         public static string GetACL(this string path)
         {
@@ -34,6 +37,18 @@ namespace WinFIMLog.IO.Security
             using var accessControlList = OfRegistryKey(key);
             return AccessControlListFormatter.Format(accessControlList);
         }
+
+        /// <summary>Gets the owner, group and permissions of a file or folder in the form in which Windows stores them.</summary>
+        /// <remarks>
+        /// Snapshots compare this form. It holds account IDs, because the name of an account can become
+        /// unavailable or change while the permissions stay the same.
+        /// </remarks>
+        internal static string GetSecurityDescriptor(this string path) =>
+            Convert.ToBase64String(new FileInfo(path).GetAccessControl(StoredSections).GetSecurityDescriptorBinaryForm());
+
+        /// <inheritdoc cref="GetSecurityDescriptor(string)"/>
+        internal static string GetSecurityDescriptor(this RegistryKey key) =>
+            Convert.ToBase64String(key.GetAccessControl(StoredSections).GetSecurityDescriptorBinaryForm());
 
         internal static string AccountNameOrSid(
             string identityValue,

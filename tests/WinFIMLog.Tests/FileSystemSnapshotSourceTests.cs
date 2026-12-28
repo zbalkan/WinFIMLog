@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WinFIMLog.Snapshots;
 
@@ -221,6 +223,30 @@ public sealed class FileSystemSnapshotSourceTests
             var expected = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("new"u8));
             Assert.AreEqual(expected, second[files[1]].ContentHash);
             Assert.AreEqual(expected, second[files[2]].ContentHash);
+        }
+        finally { root.Delete(true); }
+    }
+
+    // Windows cannot always translate an account to its name, for example while the domain is unreachable.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void Permissions_are_stored_with_account_ids_instead_of_names()
+    {
+        var root = Directory.CreateTempSubdirectory("winfimlog-snapshot-");
+        try
+        {
+            var file = new FileInfo(Path.Combine(root.FullName, "file.txt"));
+            File.WriteAllText(file.FullName, "text");
+            var security = file.GetAccessControl();
+            var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+            security.AddAccessRule(new FileSystemAccessRule(everyone, FileSystemRights.Read, AccessControlType.Allow));
+            file.SetAccessControl(security);
+
+            var member = new FileSystemSnapshotSource(1).Capture([root.FullName]).Single(x => x.NodeType == SnapshotNodeType.File);
+
+            var stored = new RawSecurityDescriptor(Convert.FromBase64String(member.AclEvidence), 0);
+            Assert.AreEqual(security.GetOwner(typeof(SecurityIdentifier)), stored.Owner);
+            Assert.IsTrue(stored.DiscretionaryAcl!.OfType<CommonAce>().Any(x => x.SecurityIdentifier == everyone));
         }
         finally { root.Delete(true); }
     }

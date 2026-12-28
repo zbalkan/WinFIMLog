@@ -12,6 +12,24 @@ public sealed class RegistrySnapshotSourceTests
 {
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    public void Permissions_are_stored_with_account_ids_instead_of_names()
+    {
+        var path = $@"Software\WinFIMLogTests\{Guid.NewGuid():N}";
+        using var key = Registry.CurrentUser.CreateSubKey(path);
+        try
+        {
+            var owner = key.GetAccessControl().GetOwner(typeof(System.Security.Principal.SecurityIdentifier));
+
+            var member = new RegistrySnapshotSource().Capture([key.Name]).Single(x => x.NodeType == SnapshotNodeType.RegistryKey);
+
+            var stored = new System.Security.AccessControl.RawSecurityDescriptor(Convert.FromBase64String(member.AclEvidence), 0);
+            Assert.AreEqual(owner, stored.Owner);
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path); }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
     public void Capture_prunes_excluded_registry_subtrees()
     {
         var path = $@"Software\WinFIMLogTests\{Guid.NewGuid():N}";

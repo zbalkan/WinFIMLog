@@ -260,7 +260,7 @@ namespace WinFIMLog.Snapshots
                 NodeType = SnapshotNodeType.RegistryKey,
                 HashState = HashEvidenceState.NotApplicable
             };
-            try { member.AclEvidence = key.GetACL(); member.AclState = EvidenceAvailability.Available; }
+            try { member.AclEvidence = key.GetSecurityDescriptor(); member.AclState = EvidenceAvailability.Available; }
             catch (Exception exception) when (IsAccessDenied(exception)) { member.AclState = EvidenceAvailability.AccessDenied; }
             catch { member.AclState = EvidenceAvailability.Failed; }
             return member;

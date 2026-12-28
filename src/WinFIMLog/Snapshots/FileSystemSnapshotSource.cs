@@ -16,6 +16,7 @@ namespace WinFIMLog.Snapshots
         private readonly Func<string, IEnumerable<string>> enumerateChildren;
         private readonly long hashSizeLimit;
         private readonly Func<string, bool> isIncluded;
+        private readonly SharedTexts permissions = new();
 
         public FileSystemSnapshotSource(int hashLimitMb, Func<string, bool>? isIncluded = null)
         {
@@ -111,9 +112,9 @@ namespace WinFIMLog.Snapshots
 
         internal static string Normalise(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)).ToUpperInvariant();
 
-        private static void CaptureAcl(string path, BaselineMember member)
+        private void CaptureAcl(string path, BaselineMember member)
         {
-            try { member.AclEvidence = path.GetACL(); member.AclState = EvidenceAvailability.Available; }
+            try { member.AclEvidence = permissions.Share(path.GetSecurityDescriptor()); member.AclState = EvidenceAvailability.Available; }
             catch (UnauthorizedAccessException) { member.AclState = EvidenceAvailability.AccessDenied; }
             catch (FileNotFoundException) { member.AclState = EvidenceAvailability.Vanished; }
             catch { member.AclState = EvidenceAvailability.Failed; }

@@ -241,7 +241,10 @@ namespace WinFIMLog.Snapshots
                 CaptureHash(path, member);
             }
 
-            output.Add(member);
+            // Most files are the same in both scans, so the second one does not keep another copy.
+            var earlier = directory ? null : Earlier?.GetValueOrDefault(member.Identity);
+            output.Add(earlier is not null && earlier.ChangeTimeTicks == member.ChangeTimeTicks &&
+                earlier.SizeBytes == member.SizeBytes && earlier.Fingerprint == member.Fingerprint ? earlier : member);
 
             // Reparse points are evidence nodes, never traversal roots.
             if (!directory || reparse || !listFolder) return;

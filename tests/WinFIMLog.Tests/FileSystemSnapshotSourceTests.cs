@@ -226,6 +226,28 @@ public sealed class FileSystemSnapshotSourceTests
     }
 
     [TestMethod]
+    public void The_second_scan_keeps_a_new_record_only_for_a_changed_file()
+    {
+        var root = Directory.CreateTempSubdirectory("winfimlog-snapshot-");
+        try
+        {
+            var same = Path.Combine(root.FullName, "same.txt");
+            var changed = Path.Combine(root.FullName, "changed.txt");
+            File.WriteAllText(same, "text");
+            File.WriteAllText(changed, "old");
+            var first = new FileSystemSnapshotSource(1).Capture([root.FullName]).ToDictionary(x => x.Identity, StringComparer.OrdinalIgnoreCase);
+            File.WriteAllText(changed, "a longer text");
+
+            var second = new FileSystemSnapshotSource(1) { Earlier = first }.Capture([root.FullName]).ToDictionary(x => x.Path);
+
+            // A drive can have a million files, and two records of each would need gigabytes.
+            Assert.AreSame(first[FileSystemSnapshotSource.Normalise(same)], second[same]);
+            Assert.AreEqual(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("a longer text"u8)), second[changed].ContentHash);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [TestMethod]
     public void Capture_RecordsSizeCapAsEvidenceRatherThanEmptyHash()
     {
         var root = Directory.CreateTempSubdirectory("winfimlog-snapshot-");

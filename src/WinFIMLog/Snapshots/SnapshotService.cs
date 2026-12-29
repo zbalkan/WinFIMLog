@@ -82,7 +82,8 @@ namespace WinFIMLog.Snapshots
                 var fileTableRead = false;
                 IReadOnlyList<string>? ListVolume(string volume, IReadOnlyList<string> roots)
                 {
-                    var paths = MftFileList.TryRead(volume, roots, configuration.IsMonitoredPath, logger, cancellationToken);
+                    var paths = MftFileList.TryRead(volume, roots, configuration.HasExcludedExtension,
+                        configuration.IsMonitoredPath, logger, cancellationToken);
                     fileTableRead |= paths is not null;
                     ReleaseMemory();
                     return paths;

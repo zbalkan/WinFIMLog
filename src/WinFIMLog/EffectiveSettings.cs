@@ -70,6 +70,9 @@ namespace WinFIMLog
         public bool IsMonitoredPath(string path) =>
             PathScopeMatcher.IsWithinAny(MonitoredPaths, path) &&
             !PathScopeMatcher.IsWithinAny(ExcludedPaths, path) &&
-            !(ExcludedExtensionsPattern?.IsMatch(path) ?? false);
+            !HasExcludedExtension(path);
+
+        /// <summary>Tells whether the end of a path or of a name alone is excluded.</summary>
+        internal bool HasExcludedExtension(string pathOrName) => ExcludedExtensionsPattern?.IsMatch(pathOrName) ?? false;
     }
 }

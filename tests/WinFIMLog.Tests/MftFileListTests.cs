@@ -26,11 +26,14 @@ public sealed class MftFileListTests
             }
 
             File.WriteAllText(Path.Combine(folder.FullName, "excluded.log"), "excluded");
+            var excluded = root.CreateSubdirectory("excluded folder").FullName;
+            File.WriteAllText(Path.Combine(excluded, "file.txt"), "excluded");
             Run("cmd.exe", $"/c mklink /h \"{Path.Combine(root.FullName, "second name.txt")}\" \"{Path.Combine(folder.FullName, "a file with a long name 0.txt")}\"");
             Run("cmd.exe", $"/c mklink /j \"{Path.Combine(root.FullName, "link")}\" \"{folder.FullName}\"");
             FlushVolume(root.FullName);
 
-            var listed = Read(root.FullName, path => !path.EndsWith(".log", StringComparison.Ordinal));
+            var listed = Read(root.FullName, name => name.EndsWith(".log", StringComparison.Ordinal),
+                path => !path.StartsWith(excluded, StringComparison.Ordinal));
 
             // A link is listed, but not the content behind it.
             var expected = root.EnumerateFileSystemInfos("*", new EnumerationOptions
@@ -38,6 +41,7 @@ public sealed class MftFileListTests
                 RecurseSubdirectories = true,
                 AttributesToSkip = 0
             }).Select(item => item.FullName).Where(path => !path.EndsWith(".log", StringComparison.Ordinal))
+                .Where(path => !path.StartsWith(excluded, StringComparison.Ordinal))
                 .Where(path => !path.StartsWith(Path.Combine(root.FullName, "link") + @"\", StringComparison.Ordinal))
                 .Append(root.FullName);
             Assert.AreSequenceEqual(expected.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
@@ -60,7 +64,7 @@ public sealed class MftFileListTests
     {
         var volume = Path.GetPathRoot(Environment.SystemDirectory)!;
 
-        var listed = Read(volume, _ => true);
+        var listed = Read(volume, _ => false, _ => true);
 
         Assert.Contains(path => path.Equals(Path.Combine(Environment.SystemDirectory, "ntdll.dll"), StringComparison.OrdinalIgnoreCase), listed);
         Assert.DoesNotContain(Path.Combine(volume, "$MFT"), listed);
@@ -74,15 +78,15 @@ public sealed class MftFileListTests
         var used = DriveInfo.GetDrives().Select(drive => drive.Name[0]).ToHashSet();
         var volume = $@"{Enumerable.Range('D', 23).Select(letter => (char)letter).First(letter => !used.Contains(letter))}:\";
 
-        Assert.IsNull(MftFileList.TryRead(volume, [volume], _ => true, NullLogger.Instance, CancellationToken.None));
+        Assert.IsNull(MftFileList.TryRead(volume, [volume], _ => false, _ => true, NullLogger.Instance, CancellationToken.None));
     }
 
     /// <summary>Writes all changes of the volume to the disk, from which the file table is read.</summary>
     internal static void FlushVolume(string path) => Run("fsutil.exe", $"volume flush {Path.GetPathRoot(path)!.TrimEnd('\\')}");
 
-    private static string[] Read(string root, Func<string, bool> isIncluded)
+    private static string[] Read(string root, Func<string, bool> hasExcludedExtension, Func<string, bool> isIncluded)
     {
-        var paths = MftFileList.TryRead(Path.GetPathRoot(root)!, [root], isIncluded, NullLogger.Instance, CancellationToken.None);
+        var paths = MftFileList.TryRead(Path.GetPathRoot(root)!, [root], hasExcludedExtension, isIncluded, NullLogger.Instance, CancellationToken.None);
         Assert.IsNotNull(paths);
         return [.. paths];
     }

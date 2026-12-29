@@ -21,7 +21,7 @@ namespace WinFIMLog.Snapshots
 
         /// <summary>Returns the included paths below the roots, or null if the table cannot be read.</summary>
         internal static IReadOnlyList<string>? TryRead(string volume, IReadOnlyList<string> roots,
-            Func<string, bool> isIncluded, ILogger logger, CancellationToken cancellationToken)
+            Func<string, bool> hasExcludedExtension, Func<string, bool> isIncluded, ILogger logger, CancellationToken cancellationToken)
         {
             try
             {
@@ -37,7 +37,8 @@ namespace WinFIMLog.Snapshots
                 var paths = new List<string>();
                 foreach (var root in roots)
                 {
-                    foreach (var node in reader.GetNodes(root))
+                    // The reader knows only the name at this point, but can skip a file before it builds the path.
+                    foreach (var node in reader.GetNodes(root, (name, _, _) => name is null || !hasExcludedExtension(name)))
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         if (node.NodeIndex >= FirstUserRecord && IsUserPath(volume, node.FullName) && isIncluded(node.FullName))
